@@ -1,6 +1,7 @@
 import gc
 import os
 import unittest
+from typing import List, Tuple
 
 import pandas as pd
 from planit import *
@@ -258,6 +259,31 @@ class PlanItHelper:
         if comparison_result:
             os.remove(full_file_name)
         return comparison_result
+
+    @staticmethod
+    def compare_outputs_and_clean_up(description,
+                                     time_period_files: List[Tuple[str, str, str]],
+                                     project_path=None,
+                                     output_types: Tuple[OutputType, ...] = None) -> List[Tuple[OutputType, str]]:
+        """Delete the XML file of each output type for each time period, and compare its CSV file with the file of
+        standard results, deleting the CSV file when they are equal. All are compared, also after one differs
+        :param description root name of the output files
+        :param time_period_files the names of each time period's files of standard results: its XML file, its CSV
+        file, and its origin-destination CSV file, which origin-destination output is compared with instead
+        :param project_path directory of the output files, the current directory when absent
+        :param output_types the output types to compare, link, path and origin-destination when absent
+        :return each output type and file of standard results the test results differ from, empty when none do
+        """
+        if output_types is None:
+            output_types = (OutputType.LINK, OutputType.PATH, OutputType.OD)
+        differing = []
+        for xml_file_name, csv_file_name, od_csv_file_name in time_period_files:
+            for output_type in output_types:
+                PlanItHelper.delete_file(output_type, description, xml_file_name, project_path)
+                file_name = od_csv_file_name if output_type is OutputType.OD else csv_file_name
+                if not PlanItHelper.compare_csv_files_and_clean_up(output_type, description, file_name, project_path):
+                    differing.append((output_type, file_name))
+        return differing
 
 
 class PlanitTestCase(unittest.TestCase):
