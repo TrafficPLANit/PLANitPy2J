@@ -1,29 +1,28 @@
 import os
 import sys
 import tempfile
-import time
+import unittest
 from pathlib import Path
-from typing import Dict
+from typing import Callable, Dict, NamedTuple, Optional, Tuple
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), '../..', 'src'))
 
 from py4j.protocol import Py4JJavaError
 
-from planit.converter import DemandsConverter
-
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), '../..', 'src'))
+import planit as planit_package
+from planit import *
+from test_utils import PlanitTestCase
 
 ABSOLUTE_PATH = os.path.dirname(__file__)
 ABSOLUTE_PATH_TEST_DATA = os.path.join(ABSOLUTE_PATH, '..', '..', 'testdata')
 ABSOLUTE_PATH_TEST_DATA_CONVERTER = os.path.join(ABSOLUTE_PATH_TEST_DATA, 'converter')
-
-import gc
-import unittest
-from planit import *
 
 AUSTRALIA = "Australia"
 
 OSM_PATH = os.path.join(ABSOLUTE_PATH_TEST_DATA_CONVERTER, 'osm')
 OSM_INPUT_PATH = os.path.join(OSM_PATH, 'input')
 SYDNEY_OSM_SETTINGS_FILE_PATH = os.path.join(OSM_INPUT_PATH, "osm_settings_sydney_cbd.yaml")
+SYDNEY_OSM_INTERMODAL_SETTINGS_FILE_PATH = os.path.join(OSM_INPUT_PATH, "osm_settings_sydney_cbd_intermodal.yaml")
 
 SETTINGS_PATH = os.path.join(ABSOLUTE_PATH, 'settings')
 OSM_SETTINGS_BASE_FILE_PATH = os.path.join(SETTINGS_PATH, "osm_settings_base.yaml")
@@ -36,20 +35,53 @@ PLANIT_NETWORK_WRITER_FILE_NAME_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_
 PLANIT_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_intermodal_writer.yaml")
 MATSIM_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsim_writer_output.yaml")
 MATSIM_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsim_intermodal_writer.yaml")
+GEOIO_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "geoio_writer_output.yaml")
+GEOIO_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "geoio_intermodal_writer.yaml")
+TNTP_NETWORK_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "tntp_network_reader.yaml")
+TNTP_ZONING_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "tntp_zoning_reader.yaml")
+TNTP_DEMANDS_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "tntp_demands_reader.yaml")
+OMNITRANS_NETWORK_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "omnitrans_network_reader.yaml")
+OMNITRANS_ZONING_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "omnitrans_zoning_reader.yaml")
+OMNITRANS_DEMANDS_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "omnitrans_demands_reader.yaml")
+OMNITRANS_INTERMODAL_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "omnitrans_intermodal_reader.yaml")
 
 GTFS_PATH = os.path.join(ABSOLUTE_PATH_TEST_DATA_CONVERTER, 'gtfs')
 GTFS_INPUT_PATH = os.path.join(GTFS_PATH, 'input')
-SYDNEY_GTFS_FILE_PATH = os.path.join(GTFS_INPUT_PATH, "greatersydneygtfsstaticnoshapes.zip")
+SYDNEY_GTFS_SETTINGS_FILE_PATH = os.path.join(GTFS_INPUT_PATH, "gtfs_reader_sydney.yaml")
 
-PLANIT_PATH = os.path.join(ABSOLUTE_PATH_TEST_DATA_CONVERTER, 'planit')
-PLANIT_INPUT_PATH = os.path.join(PLANIT_PATH, 'input')
+ACTIVITYSIM_PATH = os.path.join(ABSOLUTE_PATH_TEST_DATA_CONVERTER, 'activitysim')
+ACTIVITYSIM_INPUT_PATH = os.path.join(ACTIVITYSIM_PATH, 'input')
+SYDNEY_SAMPLE_ACTIVITYSIM_SETTINGS_FILE_PATH = os.path.join(
+    ACTIVITYSIM_INPUT_PATH, "activitysim_reader_sydney_sample.yaml")
+TRAVEL_ZONES_PLANIT_READER_SETTINGS_FILE_PATH = os.path.join(ACTIVITYSIM_INPUT_PATH, "planit_reader_travel_zones.yaml")
+
+
+def assert_time_period_hour_long_by_default(demands_settings_text: str) -> None:
+    """ assert a demands reader's defaults file gives its time period, in the timePeriod section of its demands
+    section, a duration of one hour
+    :param demands_settings_text: the text of the defaults file
+    """
+    lines = demands_settings_text.splitlines()
+    assert "    duration: {value: 1.0, unit: HOUR}" in lines[lines.index("  timePeriod:"):]
+
+
+def create_travel_zones_zoning_reader(planit: Planit) -> ZoningReaderWrapper:
+    """ the PLANit zoning reader of the Sydney travel zones of the ActivitySim test data, on its network reader, both
+    made from the PLANit reader file next to them
+    :param planit: whose converters make the readers
+    :return the zoning reader
+    """
+    network_reader = planit.converter_factory.create(ConverterType.NETWORK).create_reader(
+        NetworkReaderType.PLANIT, TRAVEL_ZONES_PLANIT_READER_SETTINGS_FILE_PATH)
+    return planit.converter_factory.create(ConverterType.ZONING).create_reader(
+        ZoningReaderType.PLANIT, TRAVEL_ZONES_PLANIT_READER_SETTINGS_FILE_PATH, network_reader)
 
 
 def write_settings_differing_from_defaults(reader_or_writer, settings_file_path: str) -> None:
     """ write the settings of a reader or writer, the keys differing from their defaults, without descriptions.
     Through its Java settings, as Python does not read settings back"""
     settings_file_content = GatewayUtils.get_package_jvm().org.goplanit.utils.settings.SettingsFileContentType
-    reader_or_writer.java.getSettings().writeSettingsFile(
+    reader_or_writer.java.getSettings().writeToYamlFile(
         GatewayUtils.to_java_path(settings_file_path), settings_file_content.KEYS_DIFFERING_FROM_DEFAULTS, False)
 
 
@@ -65,559 +97,390 @@ def written_settings_differing_from_defaults(reader_or_writer, output_dir: str) 
     return {file_name: Path(output_dir, file_name).read_text() for file_name in sorted(os.listdir(output_dir))}
 
 
-class TestSuiteConverterProperties(unittest.TestCase):
-    """ We are testing here if planit_conversions are runnable. We do not actually test the validity of the results
-        as this is being done on the Java side. Here, we just make sure the properties can be set as expected and
-        the run does not yield any errors/exceptions
+def assert_written_holds(written: Dict[str, str], *texts: str) -> None:
+    """ assert each text is in one of the settings files written
+    :param written: the text of each file written, by file name
+    :param texts: each expected in some file
     """
+    for text in texts:
+        assert any(text in file_text for file_text in written.values()), text
+
+
+class PathOrListCase(NamedTuple):
+    """ a reader or writer made from one settings file, given as a path and as a list holding only that file """
+    name: str
+    make: Callable[[object], object]
+    settings_file: str
+    texts: Tuple[str, ...]
+
+
+class DefaultsCase(NamedTuple):
+    """ a reader or writer made from the defaults file its converter writes, for the country given, if any """
+    name: str
+    converter_type: ConverterType
+    reader_or_writer_type: object
+    country: Optional[str]
+    make: Callable[[str], object]
+    texts: Tuple[str, ...] = ()
+    file_names: Tuple[str, ...] = ()
+    check: Optional[Callable[[str], None]] = None
+
+
+class ReferenceReaders(NamedTuple):
+    """ the readers the zoning, demands and GTFS readers are made on, made from the test's settings files """
+    tntp_network: NetworkReaderWrapper
+    tntp_zoning: ZoningReaderWrapper
+    omnitrans_network: NetworkReaderWrapper
+    omnitrans_zoning: ZoningReaderWrapper
+    osm_intermodal: object
+
+
+class TestSuiteConverterProperties(PlanitTestCase):
+    """ We are testing here if planit_conversions are runnable. We do not actually test the validity of the results
+        as this is being done on the Java side. Here, we just make sure the readers and writers made from settings
+        files hold the settings of those files and the run does not yield any errors/exceptions
+    """
+
+    def reader_maker(self, converter_type: ConverterType, reader_type, *reference_readers) -> Callable:
+        """ make readers of the given type from settings files, on the given reference reader when the type takes one
+        :param converter_type: of the converter making the readers
+        :param reader_type: of the readers
+        :param reference_readers: the reference reader, if the type takes one
+        :return a function making a reader from a settings file or a list of them
+        """
+        converter = self.converter(converter_type)
+        return lambda settings_files: converter.create_reader(reader_type, settings_files, *reference_readers)
+
+    def writer_maker(self, converter_type: ConverterType, writer_type) -> Callable:
+        """ make writers of the given type from settings files
+        :param converter_type: of the converter making the writers
+        :param writer_type: of the writers
+        :return a function making a writer from a settings file or a list of them
+        """
+        converter = self.converter(converter_type)
+        return lambda settings_files: converter.create_writer(writer_type, settings_files)
+
+    def create_reference_readers(self) -> ReferenceReaders:
+        """ the readers the zoning, demands and GTFS readers are made on
+        :return the readers
+        """
+        tntp_network = self.reader_maker(ConverterType.NETWORK, NetworkReaderType.TNTP)(
+            TNTP_NETWORK_READER_SETTINGS_FILE_PATH)
+        omnitrans_network = self.reader_maker(ConverterType.NETWORK, NetworkReaderType.OMNITRANS)(
+            OMNITRANS_NETWORK_READER_SETTINGS_FILE_PATH)
+        return ReferenceReaders(
+            tntp_network,
+            self.reader_maker(ConverterType.ZONING, ZoningReaderType.TNTP, tntp_network)(
+                TNTP_ZONING_READER_SETTINGS_FILE_PATH),
+            omnitrans_network,
+            self.reader_maker(ConverterType.ZONING, ZoningReaderType.OMNITRANS, omnitrans_network)(
+                OMNITRANS_ZONING_READER_SETTINGS_FILE_PATH),
+            self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.OSM)(
+                SYDNEY_OSM_INTERMODAL_SETTINGS_FILE_PATH))
+
+    def test_settings_file_as_path_or_list_gives_the_same_settings(self) -> None:
+        # a reader or writer made from one settings file given as a path holds the same settings as one made from a list
+        # holding only that file: those of its file and, for an intermodal one, of the files its file names. The zoning,
+        # demands and GTFS readers are made on their reference readers
+        references = self.create_reference_readers()
+        written_for_country = ("country: Australia", "outputDirectory")
+        cases = [
+            PathOrListCase("PLANit network reader", self.reader_maker(ConverterType.NETWORK, NetworkReaderType.PLANIT),
+                           PLANIT_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("PLANit intermodal reader",
+                           self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.PLANIT),
+                           PLANIT_INTERMODAL_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("PLANit network writer", self.writer_maker(ConverterType.NETWORK, NetworkWriterType.PLANIT),
+                           PLANIT_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("PLANit zoning writer", self.writer_maker(ConverterType.ZONING, ZoningWriterType.PLANIT),
+                           PLANIT_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("PLANit demands writer", self.writer_maker(ConverterType.DEMANDS, DemandsWriterType.PLANIT),
+                           PLANIT_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("PLANit discrete demands writer",
+                           self.writer_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsWriterType.PLANIT),
+                           PLANIT_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("PLANit intermodal writer",
+                           self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.PLANIT),
+                           PLANIT_INTERMODAL_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("MATSim network writer", self.writer_maker(ConverterType.NETWORK, NetworkWriterType.MATSIM),
+                           MATSIM_WRITER_SETTINGS_FILE_PATH, written_for_country + ("writeAsGZip: false",)),
+            PathOrListCase("MATSim intermodal writer",
+                           self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.MATSIM),
+                           MATSIM_INTERMODAL_WRITER_SETTINGS_FILE_PATH, written_for_country + ("writeAsGZip: false",)),
+            PathOrListCase("GeoIO network writer", self.writer_maker(ConverterType.NETWORK, NetworkWriterType.GEOIO),
+                           GEOIO_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("GeoIO zoning writer", self.writer_maker(ConverterType.ZONING, ZoningWriterType.GEOIO),
+                           GEOIO_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("GeoIO intermodal writer",
+                           self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.GEOIO),
+                           GEOIO_INTERMODAL_WRITER_SETTINGS_FILE_PATH, written_for_country),
+            PathOrListCase("TNTP network reader", self.reader_maker(ConverterType.NETWORK, NetworkReaderType.TNTP),
+                           TNTP_NETWORK_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("TNTP zoning reader",
+                           self.reader_maker(ConverterType.ZONING, ZoningReaderType.TNTP, references.tntp_network),
+                           TNTP_ZONING_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("TNTP demands reader",
+                           self.reader_maker(ConverterType.DEMANDS, DemandsReaderType.TNTP, references.tntp_zoning),
+                           TNTP_DEMANDS_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("OmniTRANS network reader",
+                           self.reader_maker(ConverterType.NETWORK, NetworkReaderType.OMNITRANS),
+                           OMNITRANS_NETWORK_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("OmniTRANS zoning reader",
+                           self.reader_maker(
+                               ConverterType.ZONING, ZoningReaderType.OMNITRANS, references.omnitrans_network),
+                           OMNITRANS_ZONING_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("OmniTRANS demands reader",
+                           self.reader_maker(
+                               ConverterType.DEMANDS, DemandsReaderType.OMNITRANS, references.omnitrans_zoning),
+                           OMNITRANS_DEMANDS_READER_SETTINGS_FILE_PATH, ("demandFilesPerModeType",)),
+            PathOrListCase("OmniTRANS intermodal reader",
+                           self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.OMNITRANS),
+                           OMNITRANS_INTERMODAL_READER_SETTINGS_FILE_PATH, ("inputSource",)),
+            PathOrListCase("GTFS intermodal reader",
+                           self.reader_maker(
+                               ConverterType.INTERMODAL, IntermodalReaderType.GTFS, references.osm_intermodal),
+                           SYDNEY_GTFS_SETTINGS_FILE_PATH, ("dayOfWeek: THURSDAY",)),
+        ]
+        with tempfile.TemporaryDirectory() as output_dir:
+            for case in cases:
+                with self.subTest(case.name):
+                    from_path = written_settings_differing_from_defaults(
+                        case.make(case.settings_file), os.path.join(output_dir, case.name, "path"))
+                    from_list = written_settings_differing_from_defaults(
+                        case.make([case.settings_file]), os.path.join(output_dir, case.name, "list"))
+                    self.assertEqual(from_path, from_list)
+                    assert_written_holds(from_path, *case.texts)
+
+    def test_defaults_file_makes_a_reader_or_writer(self) -> None:
+        # the defaults file a converter writes for a reader or writer, to edit offline and give back as a settings file,
+        # makes one: a writer's, OSM's and GTFS's written for the country given, holding it; a reader without a country
+        # refuses one. The zoning, demands, ActivitySim and GTFS readers are made on their reference readers
+        references = self.create_reference_readers()
+        travel_zones_zoning_reader = create_travel_zones_zoning_reader(self.planit)
+        country = ("country: Australia",)
+        cases = [
+            DefaultsCase("OSM network reader", ConverterType.NETWORK, NetworkReaderType.OSM, AUSTRALIA,
+                         self.reader_maker(ConverterType.NETWORK, NetworkReaderType.OSM)),
+            DefaultsCase("OSM intermodal reader", ConverterType.INTERMODAL, IntermodalReaderType.OSM, AUSTRALIA,
+                         self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.OSM)),
+            DefaultsCase("PLANit network reader", ConverterType.NETWORK, NetworkReaderType.PLANIT, None,
+                         self.reader_maker(ConverterType.NETWORK, NetworkReaderType.PLANIT)),
+            DefaultsCase("PLANit network writer", ConverterType.NETWORK, NetworkWriterType.PLANIT, AUSTRALIA,
+                         self.writer_maker(ConverterType.NETWORK, NetworkWriterType.PLANIT), country),
+            DefaultsCase("PLANit discrete demands writer", ConverterType.DISCRETE_DEMANDS,
+                         DiscreteDemandsWriterType.PLANIT, AUSTRALIA,
+                         self.writer_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsWriterType.PLANIT), country),
+            DefaultsCase("MATSim network writer", ConverterType.NETWORK, NetworkWriterType.MATSIM, AUSTRALIA,
+                         self.writer_maker(ConverterType.NETWORK, NetworkWriterType.MATSIM), country),
+            DefaultsCase("MATSim intermodal writer", ConverterType.INTERMODAL, IntermodalWriterType.MATSIM, AUSTRALIA,
+                         self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.MATSIM), country),
+            DefaultsCase("GeoIO network writer", ConverterType.NETWORK, NetworkWriterType.GEOIO, AUSTRALIA,
+                         self.writer_maker(ConverterType.NETWORK, NetworkWriterType.GEOIO),
+                         country + ("format: GEOPACKAGE",)),
+            DefaultsCase("GeoIO zoning writer", ConverterType.ZONING, ZoningWriterType.GEOIO, AUSTRALIA,
+                         self.writer_maker(ConverterType.ZONING, ZoningWriterType.GEOIO),
+                         country + ("format: GEOPACKAGE",)),
+            DefaultsCase("GeoIO intermodal writer", ConverterType.INTERMODAL, IntermodalWriterType.GEOIO, AUSTRALIA,
+                         self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.GEOIO),
+                         country + ("format: GEOPACKAGE",)),
+            DefaultsCase("TNTP network reader", ConverterType.NETWORK, NetworkReaderType.TNTP, None,
+                         self.reader_maker(ConverterType.NETWORK, NetworkReaderType.TNTP), ("sourceCrs: EPSG:404000",)),
+            DefaultsCase("TNTP zoning reader", ConverterType.ZONING, ZoningReaderType.TNTP, None,
+                         self.reader_maker(ConverterType.ZONING, ZoningReaderType.TNTP, references.tntp_network)),
+            DefaultsCase("TNTP demands reader", ConverterType.DEMANDS, DemandsReaderType.TNTP, None,
+                         self.reader_maker(ConverterType.DEMANDS, DemandsReaderType.TNTP, references.tntp_zoning),
+                         check=assert_time_period_hour_long_by_default),
+            DefaultsCase("OmniTRANS network reader", ConverterType.NETWORK, NetworkReaderType.OMNITRANS, None,
+                         self.reader_maker(ConverterType.NETWORK, NetworkReaderType.OMNITRANS),
+                         ("sourceCrs: EPSG:28992",)),
+            DefaultsCase("OmniTRANS zoning reader", ConverterType.ZONING, ZoningReaderType.OMNITRANS, None,
+                         self.reader_maker(
+                             ConverterType.ZONING, ZoningReaderType.OMNITRANS, references.omnitrans_network)),
+            DefaultsCase("OmniTRANS demands reader", ConverterType.DEMANDS, DemandsReaderType.OMNITRANS, None,
+                         self.reader_maker(
+                             ConverterType.DEMANDS, DemandsReaderType.OMNITRANS, references.omnitrans_zoning),
+                         check=assert_time_period_hour_long_by_default),
+            DefaultsCase("OmniTRANS intermodal reader", ConverterType.INTERMODAL, IntermodalReaderType.OMNITRANS, None,
+                         self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.OMNITRANS)),
+            DefaultsCase("ActivitySim reader", ConverterType.DISCRETE_DEMANDS, DiscreteDemandsReaderType.ACTIVITYSIM,
+                         None, self.reader_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsReaderType.ACTIVITYSIM,
+                                                 travel_zones_zoning_reader),
+                         file_names=("defaults_zoning.yaml",)),
+            DefaultsCase("GTFS reader", ConverterType.INTERMODAL, IntermodalReaderType.GTFS, AUSTRALIA,
+                         self.reader_maker(
+                             ConverterType.INTERMODAL, IntermodalReaderType.GTFS, references.osm_intermodal),
+                         country),
+        ]
+        with tempfile.TemporaryDirectory() as settings_dir:
+            for case in cases:
+                with self.subTest(case.name):
+                    converter = self.converter(case.converter_type)
+                    case_dir = os.path.join(settings_dir, case.name)
+                    os.makedirs(case_dir)
+                    defaults_file = os.path.join(case_dir, "defaults.yaml")
+                    converter.write_default_settings_file(case.reader_or_writer_type, defaults_file, case.country)
+                    written = {path.name: path.read_text() for path in Path(case_dir).iterdir()}
+                    assert_written_holds(written, *case.texts)
+                    for file_name in case.file_names:
+                        self.assertIn(file_name, written)
+                    if case.check:
+                        case.check(written["defaults.yaml"])
+                    self.assertIsNotNone(case.make(defaults_file).java.getSettings())
+                    if case.country is None:
+                        with self.assertRaises(ValueError):
+                            converter.write_default_settings_file(
+                                case.reader_or_writer_type, os.path.join(case_dir, "refused.yaml"), AUSTRALIA)
 
     def test_osm_reader_later_settings_file_wins(self) -> None:
         # made from a base file and its corrections, an OSM reader holds the same settings as one made from a single
         # file holding both, and not those of the base file alone
-        planit = Planit()
-
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
-        base_reader = intermodal_converter.create_yaml_based_reader(
-            IntermodalReaderType.OSM, [OSM_SETTINGS_BASE_FILE_PATH])
-        stacked_reader = intermodal_converter.create_yaml_based_reader(
-            IntermodalReaderType.OSM, [OSM_SETTINGS_BASE_FILE_PATH, OSM_SETTINGS_CORRECTIONS_FILE_PATH])
-        single_file_reader = intermodal_converter.create_yaml_based_reader(
-            IntermodalReaderType.OSM, [OSM_SETTINGS_BASE_AND_CORRECTIONS_FILE_PATH])
-
+        make = self.reader_maker(ConverterType.INTERMODAL, IntermodalReaderType.OSM)
         with tempfile.TemporaryDirectory() as output_dir:
-            written_settings = {}
-            for name, reader in [("base", base_reader), ("stacked", stacked_reader), ("single", single_file_reader)]:
-                settings_file_path = os.path.join(output_dir, name + ".yaml")
-                write_settings_differing_from_defaults(reader, settings_file_path)
-                written_settings[name] = Path(settings_file_path).read_text()
+            written_settings = {
+                name: written_settings_differing_from_defaults(make(files), os.path.join(output_dir, name))
+                for name, files in [("base", [OSM_SETTINGS_BASE_FILE_PATH]),
+                                    ("stacked", [OSM_SETTINGS_BASE_FILE_PATH, OSM_SETTINGS_CORRECTIONS_FILE_PATH]),
+                                    ("single", [OSM_SETTINGS_BASE_AND_CORRECTIONS_FILE_PATH])]}
             assert written_settings["stacked"] == written_settings["single"]
             assert written_settings["stacked"] != written_settings["base"]
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_osm_reader_refuses_unknown_key(self):
-        planit = Planit()
-
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
+    def test_osm_reader_refuses_unknown_key(self) -> None:
         with tempfile.TemporaryDirectory() as settings_dir:
             settings_file_path = os.path.join(settings_dir, "osm_settings_unknown_key.yaml")
-            Path(settings_file_path).write_text("planitOsmConverterSettings: 1\nnetwork:\n  noSuchKey: true\n")
+            Path(settings_file_path).write_text(
+                "planitOsmConverterSettings: 1\nintermodal:\n  network:\n    noSuchKey: true\n")
             with self.assertRaises(Py4JJavaError):
-                intermodal_converter.create_yaml_based_reader(IntermodalReaderType.OSM, [settings_file_path])
-
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
+                self.converter(ConverterType.INTERMODAL).create_reader(IntermodalReaderType.OSM, [settings_file_path])
 
     def test_osm_reader_from_settings_files_only(self) -> None:
         # an OSM reader is made from one settings file or a list of them only, its country the key country of the
-        # files; a TNTP reader is not made from settings files yet
-        planit = Planit()
-
-        network_converter = planit.converter_factory.create(ConverterType.NETWORK)
+        # files
+        network_converter = self.converter(ConverterType.NETWORK)
         with self.assertRaises(ValueError):
-            network_converter.create_reader(NetworkReaderType.OSM, AUSTRALIA)
-        with self.assertRaises(ValueError):
-            network_converter.create_yaml_based_reader(NetworkReaderType.OSM, [])
-        assert network_converter.create_yaml_based_reader(NetworkReaderType.OSM, SYDNEY_OSM_SETTINGS_FILE_PATH) \
-            is not None
-        with self.assertRaises(ValueError):
-            network_converter.create_yaml_based_reader(NetworkReaderType.TNTP, [SYDNEY_OSM_SETTINGS_FILE_PATH])
+            network_converter.create_reader(NetworkReaderType.OSM, [])
+        assert network_converter.create_reader(NetworkReaderType.OSM, SYDNEY_OSM_SETTINGS_FILE_PATH) is not None
 
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
-        with self.assertRaises(ValueError):
-            intermodal_converter.create_reader(IntermodalReaderType.OSM, AUSTRALIA)
-        with self.assertRaises(ValueError):
-            intermodal_converter.create_yaml_based_reader(IntermodalReaderType.GTFS, [SYDNEY_OSM_SETTINGS_FILE_PATH])
-
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_osm_default_settings_file_makes_a_reader(self):
-        # the defaults file is written to edit offline and give back as a settings file
-        planit = Planit()
-
-        network_converter = planit.converter_factory.create(ConverterType.NETWORK)
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
-        with tempfile.TemporaryDirectory() as settings_dir:
-            network_settings_file_path = os.path.join(settings_dir, "osm_network_defaults.yaml")
-            network_converter.write_default_settings_file(NetworkReaderType.OSM, network_settings_file_path, AUSTRALIA)
-            assert network_converter.create_yaml_based_reader(
-                NetworkReaderType.OSM, [network_settings_file_path]) is not None
-
-            intermodal_settings_file_path = os.path.join(settings_dir, "osm_intermodal_defaults.yaml")
-            intermodal_converter.write_default_settings_file(
-                IntermodalReaderType.OSM, intermodal_settings_file_path, AUSTRALIA)
-            assert intermodal_converter.create_yaml_based_reader(
-                IntermodalReaderType.OSM, [intermodal_settings_file_path]) is not None
-
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_planit_reader_from_one_settings_file_or_a_list(self) -> None:
-        # one settings file given as a path makes the same PLANit reader as a list holding only that file
-        planit = Planit()
-
-        with tempfile.TemporaryDirectory() as output_dir:
-            for name, converter_type, reader_type, settings_file_path in [
-                    ("network", ConverterType.NETWORK, NetworkReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH),
-                    ("intermodal", ConverterType.INTERMODAL, IntermodalReaderType.PLANIT,
-                     PLANIT_INTERMODAL_READER_SETTINGS_FILE_PATH)]:
-                converter = planit.converter_factory.create(converter_type)
-                from_path = written_settings_differing_from_defaults(
-                    converter.create_yaml_based_reader(reader_type, settings_file_path),
-                    os.path.join(output_dir, name, "path"))
-                from_list = written_settings_differing_from_defaults(
-                    converter.create_yaml_based_reader(reader_type, [settings_file_path]),
-                    os.path.join(output_dir, name, "list"))
-                assert from_path == from_list, name
-                assert any("inputSource" in text for text in from_path.values()), name
-
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
+    def test_reader_without_settings_files_refused(self) -> None:
+        # every reader is made from settings files only, so each converter asked for any of its readers without
+        # settings files, or with an empty list of them, refuses
+        for converter_type, reader_types in ((ConverterType.NETWORK, NetworkReaderType),
+                                             (ConverterType.ZONING, ZoningReaderType),
+                                             (ConverterType.DEMANDS, DemandsReaderType),
+                                             (ConverterType.DISCRETE_DEMANDS, DiscreteDemandsReaderType),
+                                             (ConverterType.INTERMODAL, IntermodalReaderType)):
+            converter = self.converter(converter_type)
+            for reader_type in reader_types:
+                with self.assertRaises(TypeError, msg=str(reader_type)):
+                    converter.create_reader(reader_type)
+                with self.assertRaises(ValueError, msg=str(reader_type)):
+                    converter.create_reader(reader_type, [])
 
     def test_planit_zoning_and_demands_readers_from_settings_files(self) -> None:
         # made from a settings file, the zoning and demands readers take the reference reader they take otherwise
-        planit = Planit()
-
-        network_reader = planit.converter_factory.create(ConverterType.NETWORK).create_yaml_based_reader(
-            NetworkReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH)
-        zoning_reader = planit.converter_factory.create(ConverterType.ZONING).create_yaml_based_reader(
-            ZoningReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH, network_reader)
-        demands_reader = planit.converter_factory.create(ConverterType.DEMANDS).create_yaml_based_reader(
-            DemandsReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH, zoning_reader)
+        network_reader = self.reader_maker(ConverterType.NETWORK, NetworkReaderType.PLANIT)(
+            PLANIT_READER_SETTINGS_FILE_PATH)
+        zoning_reader = self.reader_maker(ConverterType.ZONING, ZoningReaderType.PLANIT, network_reader)(
+            PLANIT_READER_SETTINGS_FILE_PATH)
+        demands_reader = self.reader_maker(ConverterType.DEMANDS, DemandsReaderType.PLANIT, zoning_reader)(
+            PLANIT_READER_SETTINGS_FILE_PATH)
         network_input_source = network_reader.java.getSettings().getInputSource()
         assert network_input_source.equals(zoning_reader.java.getSettings().getInputSource())
         assert network_input_source.equals(demands_reader.java.getSettings().getInputSource())
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_planit_writers_from_settings_files(self) -> None:
-        # PLANit writers made from a settings file hold its settings, the zoning and demands writers too, made before
-        # anything is read; a writer without settings files is refused
-        planit = Planit()
-
-        with tempfile.TemporaryDirectory() as output_dir:
-            for name, converter_type, writer_type, settings_file_path in [
-                    ("network", ConverterType.NETWORK, NetworkWriterType.PLANIT, PLANIT_WRITER_SETTINGS_FILE_PATH),
-                    ("zoning", ConverterType.ZONING, ZoningWriterType.PLANIT, PLANIT_WRITER_SETTINGS_FILE_PATH),
-                    ("demands", ConverterType.DEMANDS, DemandsWriterType.PLANIT, PLANIT_WRITER_SETTINGS_FILE_PATH),
-                    ("intermodal", ConverterType.INTERMODAL, IntermodalWriterType.PLANIT,
-                     PLANIT_INTERMODAL_WRITER_SETTINGS_FILE_PATH)]:
-                writer = planit.converter_factory.create(converter_type).create_yaml_based_writer(
-                    writer_type, settings_file_path)
-                written = written_settings_differing_from_defaults(writer, os.path.join(output_dir, name))
-                assert any("country: Australia" in text for text in written.values()), name
-                assert any("outputDirectory" in text for text in written.values()), name
-
-        with self.assertRaises(ValueError):
-            planit.converter_factory.create(ConverterType.NETWORK).create_yaml_based_writer(
-                NetworkWriterType.SHAPE, PLANIT_WRITER_SETTINGS_FILE_PATH)
-
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
     def test_planit_writer_later_settings_file_wins(self) -> None:
         # made from the files of the output folder and of a file name, the writer holds both, the later file adding
         # its file name
-        planit = Planit()
-
-        writer = planit.converter_factory.create(ConverterType.NETWORK).create_yaml_based_writer(
-            NetworkWriterType.PLANIT, [PLANIT_WRITER_SETTINGS_FILE_PATH, PLANIT_NETWORK_WRITER_FILE_NAME_FILE_PATH])
+        writer = self.writer_maker(ConverterType.NETWORK, NetworkWriterType.PLANIT)(
+            [PLANIT_WRITER_SETTINGS_FILE_PATH, PLANIT_NETWORK_WRITER_FILE_NAME_FILE_PATH])
         assert writer.java.getSettings().getFileName() == "network_from_settings.xml"
         assert writer.java.getSettings().getCountry() == AUSTRALIA
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
+    def test_planit_writer_settings_file_refused_by_geoio(self) -> None:
+        # a PLANit writer file given to the GeoIO writer is refused, of another header
+        with self.assertRaises(Py4JJavaError):
+            self.writer_maker(ConverterType.NETWORK, NetworkWriterType.GEOIO)(PLANIT_WRITER_SETTINGS_FILE_PATH)
 
-    def test_planit_default_settings_files_make_a_reader_and_a_writer(self) -> None:
-        # the defaults files of a PLANit reader and writer each make one; a writer's holds the country given, a reader
-        # has no country
-        planit = Planit()
+    def test_geoio_writer_type_shape_names_geoio(self) -> None:
+        # the writer type SHAPE names the same writers as GEOIO
+        assert NetworkWriterType.SHAPE is NetworkWriterType.GEOIO
+        assert ZoningWriterType.SHAPE is ZoningWriterType.GEOIO
+        assert IntermodalWriterType.SHAPE is IntermodalWriterType.GEOIO
 
-        network_converter = planit.converter_factory.create(ConverterType.NETWORK)
-        with tempfile.TemporaryDirectory() as settings_dir:
-            reader_settings_file_path = os.path.join(settings_dir, "planit_reader_defaults.yaml")
-            network_converter.write_default_settings_file(NetworkReaderType.PLANIT, reader_settings_file_path)
-            assert network_converter.create_yaml_based_reader(
-                NetworkReaderType.PLANIT, reader_settings_file_path) is not None
-            with self.assertRaises(ValueError):
-                network_converter.write_default_settings_file(
-                    NetworkReaderType.PLANIT, os.path.join(settings_dir, "refused.yaml"), AUSTRALIA)
+    def test_geoio_network_writer_format_from_settings_file(self) -> None:
+        # the GeoIO network writer writes shape files when its settings file holds format: SHAPE, as a Java writer made
+        # from that file does
+        network_converter = self.converter(ConverterType.NETWORK)
+        with tempfile.TemporaryDirectory() as work_dir:
+            settings_file_path = os.path.join(work_dir, "geoio_shape_writer.yaml")
+            Path(settings_file_path).write_text(
+                "planitGeoIoWriterSettings: 1\noutputDirectory: from_file\nformat: SHAPE\n")
+            network_converter.convert(
+                network_converter.create_reader(NetworkReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH),
+                network_converter.create_writer(NetworkWriterType.GEOIO, settings_file_path))
+            assert any(name.endswith(".shp") for name in os.listdir(os.path.join(work_dir, "from_file")))
 
-            writer_settings_file_path = os.path.join(settings_dir, "planit_writer_defaults.yaml")
-            network_converter.write_default_settings_file(
-                NetworkWriterType.PLANIT, writer_settings_file_path, AUSTRALIA)
-            assert "country: Australia" in Path(writer_settings_file_path).read_text()
-            assert network_converter.create_yaml_based_writer(
-                NetworkWriterType.PLANIT, writer_settings_file_path) is not None
+    def test_gtfs_reader_needs_a_reference_reader(self) -> None:
+        # a GTFS intermodal reader is made on the network and zoning of a reference reader, refused without one
+        with self.assertRaises(ValueError):
+            self.converter(ConverterType.INTERMODAL).create_reader(
+                IntermodalReaderType.GTFS, SYDNEY_GTFS_SETTINGS_FILE_PATH)
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_matsim_writers_from_one_settings_file_or_a_list(self) -> None:
-        # a MATSim network or intermodal writer made from one settings file given as a path holds the settings of its
-        # files, the intermodal file naming those of its nested settings, and so does one made from a list holding only
-        # that file
-        planit = Planit()
-
+    def test_activitysim_reader_from_settings_files_given_a_zoning_reader_or_not(self) -> None:
+        # ActivitySim's reader made from settings files holds the same settings given a zoning reader as when it reads
+        # the zoning its files name
+        discrete_demands_converter = self.converter(ConverterType.DISCRETE_DEMANDS)
         with tempfile.TemporaryDirectory() as output_dir:
-            for name, converter_type, writer_type, settings_file_path in [
-                    ("network", ConverterType.NETWORK, NetworkWriterType.MATSIM, MATSIM_WRITER_SETTINGS_FILE_PATH),
-                    ("intermodal", ConverterType.INTERMODAL, IntermodalWriterType.MATSIM,
-                     MATSIM_INTERMODAL_WRITER_SETTINGS_FILE_PATH)]:
-                converter = planit.converter_factory.create(converter_type)
-                from_path = written_settings_differing_from_defaults(
-                    converter.create_yaml_based_writer(writer_type, settings_file_path),
-                    os.path.join(output_dir, name, "path"))
-                from_list = written_settings_differing_from_defaults(
-                    converter.create_yaml_based_writer(writer_type, [settings_file_path]),
-                    os.path.join(output_dir, name, "list"))
-                assert from_path == from_list, name
-                assert any("country: Australia" in text for text in from_path.values()), name
-                assert any("outputDirectory" in text for text in from_path.values()), name
-                assert any("writeAsGZip: false" in text for text in from_path.values()), name
+            given_zoning_reader = written_settings_differing_from_defaults(
+                discrete_demands_converter.create_reader(
+                    DiscreteDemandsReaderType.ACTIVITYSIM, SYDNEY_SAMPLE_ACTIVITYSIM_SETTINGS_FILE_PATH,
+                    create_travel_zones_zoning_reader(self.planit)),
+                os.path.join(output_dir, "given_zoning_reader"))
+            zoning_from_files = written_settings_differing_from_defaults(
+                discrete_demands_converter.create_reader(
+                    DiscreteDemandsReaderType.ACTIVITYSIM, [SYDNEY_SAMPLE_ACTIVITYSIM_SETTINGS_FILE_PATH]),
+                os.path.join(output_dir, "zoning_from_files"))
+            assert given_zoning_reader == zoning_from_files
+            assert "planitZoneColumn: TZ_ID" in given_zoning_reader["settings.yaml"]
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
+    def test_intermodal_converter_omnitrans2planit_from_settings_files(self) -> None:
+        # the 10 by 10 grid export converted to PLANit by the OmniTRANS intermodal reader made from settings files,
+        # writing the network and zoning files the PLANit writer's settings name
+        intermodal_converter = self.converter(ConverterType.INTERMODAL)
+        with tempfile.TemporaryDirectory() as output_dir:
+            Path(output_dir, "planit_writer.yaml").write_text("planitIoWriterSettings: 1\noutputDirectory: grid\n")
+            writer_file = os.path.join(output_dir, "planit_intermodal_writer.yaml")
+            Path(writer_file).write_text(
+                "planitIoWriterSettings: 1\nintermodal:\n  network: planit_writer.yaml\n  zoning: planit_writer.yaml\n")
+            reader = intermodal_converter.create_reader(
+                IntermodalReaderType.OMNITRANS, OMNITRANS_INTERMODAL_READER_SETTINGS_FILE_PATH)
+            writer = intermodal_converter.create_writer(IntermodalWriterType.PLANIT, writer_file)
 
-    def test_matsim_default_settings_files_make_writers(self) -> None:
-        # the defaults files of the MATSim network and intermodal writers each make a writer, holding the country given
-        planit = Planit()
+            intermodal_converter.convert(reader, writer)
 
-        with tempfile.TemporaryDirectory() as settings_dir:
-            for name, converter_type, writer_type in [
-                    ("network", ConverterType.NETWORK, NetworkWriterType.MATSIM),
-                    ("intermodal", ConverterType.INTERMODAL, IntermodalWriterType.MATSIM)]:
-                converter = planit.converter_factory.create(converter_type)
-                settings_file_path = os.path.join(settings_dir, name, "matsim_writer_defaults.yaml")
-                converter.write_default_settings_file(writer_type, settings_file_path, AUSTRALIA)
-                written = [path.read_text() for path in Path(settings_file_path).parent.iterdir()]
-                assert any("country: Australia" in text for text in written), name
-                writer = converter.create_yaml_based_writer(writer_type, settings_file_path)
-                assert writer.java.getSettings() is not None, name
+            assert sorted(os.listdir(os.path.join(output_dir, "grid"))) == ["network.xml", "zoning.xml"]
 
-        # ensure PLANit connection is reset
-        planit.force_stop_java()
-        gc.collect()
+    def test_network_readers_are_network_reader_wrappers(self) -> None:
+        # the OSM, PLANit, TNTP and OmniTRANS network readers are network reader wrappers, not zoning reader wrappers
+        for reader_type, settings_file in ((NetworkReaderType.OSM, SYDNEY_OSM_SETTINGS_FILE_PATH),
+                                           (NetworkReaderType.PLANIT, PLANIT_READER_SETTINGS_FILE_PATH),
+                                           (NetworkReaderType.TNTP, TNTP_NETWORK_READER_SETTINGS_FILE_PATH),
+                                           (NetworkReaderType.OMNITRANS, OMNITRANS_NETWORK_READER_SETTINGS_FILE_PATH)):
+            reader = self.reader_maker(ConverterType.NETWORK, reader_type)(settings_file)
+            assert isinstance(reader, NetworkReaderWrapper), type(reader).__name__
+            assert not isinstance(reader, ZoningReaderWrapper), type(reader).__name__
 
-    def test_converter_gtfs_reader_all_properties(self):
-        # no correspondence to Java test as we explicitly test non-failure of Python code to instantiate converters
-        planit = Planit()
+    def test_readers_and_writers_offer_no_settings(self) -> None:
+        # a reader or writer holds the settings its files give and offers none to change in code, and Python has no
+        # enums of its own for the values of settings
+        reader = self.reader_maker(ConverterType.NETWORK, NetworkReaderType.PLANIT)(PLANIT_READER_SETTINGS_FILE_PATH)
+        writer = self.writer_maker(ConverterType.NETWORK, NetworkWriterType.PLANIT)(PLANIT_WRITER_SETTINGS_FILE_PATH)
+        with self.assertRaises(AttributeError):
+            reader.settings.set_input_directory("elsewhere")
+        with self.assertRaises(AttributeError):
+            writer.settings.set_country("Germany")
+        for name in ("TimeUnits", "SpeedUnits", "LengthUnits", "TntpFileColumnType", "GeoIoFormat"):
+            assert not hasattr(planit_package, name), name
 
-        # intermodal converter
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
 
-        # OSM reader (to feed to GTFS reader) - new in v0.4.0
-        osm_reader = intermodal_converter.create_yaml_based_reader(
-            IntermodalReaderType.OSM, [SYDNEY_OSM_SETTINGS_FILE_PATH])
-
-        #############
-        # GTFS reader - new in v0.4.0
-        gtfs_reader = intermodal_converter.create_reader(IntermodalReaderType.GTFS, AUSTRALIA, osm_reader)
-        gtfs_reader.settings.set_input_file(SYDNEY_GTFS_FILE_PATH)
-
-        # (transfer) zoning settings - new in v0.4.0
-        zoning_settings: GtfsZoningReaderSettingsWrapper = gtfs_reader.settings.zoning_settings
-        zoning_settings.set_gtfs_stop_to_transfer_zone_search_radius_meters(40)
-        assert round(zoning_settings.get_gtfs_stop_to_transfer_zone_search_radius_meters(), 0) == 40
-        zoning_settings.set_gtfs_stop_to_link_search_radius_meters(20)
-        assert round(zoning_settings.get_gtfs_stop_to_link_search_radius_meters(), 0) == 20
-        zoning_settings.add_overwrite_gtfs_stop_transfer_zone_mapping(
-            "gtfs_Stop_id", "planit_transfer_zone_id", IdMapperType.XML)
-        assert zoning_settings.is_overwritten_gtfs_stop_transfer_zone_mapping("gtfs_Stop_id") is True
-        zoning_settings.add_overwrite_gtfs_stop_transfer_zone_mapping(
-            "gtfs_Stop_id", "planit_transfer_zone_id_other", IdMapperType.XML)
-        mappings: List[Tuple[Union[int, str], IdMapperType]] = \
-            zoning_settings.get_overwritten_gtfs_stop_transfer_zone_mapping("gtfs_Stop_id")
-        assert len(mappings) == 2
-        zoning_settings.set_overwrite_gtfs_stop_location(
-            "a_gtfs_stop_id", 33.33, 148.148)  # lat/lon
-        assert zoning_settings.is_overwritten_gtfs_stop_location("a_gtfs_stop_id") is True
-        lat_lon: Tuple[float, float] = zoning_settings.get_overwritten_gtfs_stop_location("a_gtfs_stop_id")
-        assert round(lat_lon[0], 2) == 33.33
-        assert round(lat_lon[1], 3) == 148.148
-        zoning_settings.set_log_mapped_gtfs_zones(True)
-        assert zoning_settings.is_log_mapped_gtfs_zones() is True
-        zoning_settings.set_log_created_gtfs_zones(True)
-        assert zoning_settings.is_log_created_gtfs_zones() is True
-        zoning_settings.activate_extended_logging_for_gtfs_zones(["gtfs_stop_id_1", "gtfs_stop_id_2"])
-        assert zoning_settings.is_extended_logging_for_gtfs_zone_activated("gtfs_stop_id_1") is True
-        assert zoning_settings.is_extended_logging_for_gtfs_zone_activated("gtfs_stop_id_2") is True
-        zoning_settings.set_remove_unused_transfer_zones(True)
-        assert zoning_settings.is_remove_unused_transfer_zones() is True
-        zoning_settings.exclude_gtfs_stops_by_id(["gtfs_stop_id_3", "gtfs_stop_id_4"])
-        zoning_settings.exclude_gtfs_stop_by_id("gtfs_stop_id_5")
-        assert zoning_settings.is_excluded_gtfs_stop("gtfs_stop_id_5") is True
-        assert zoning_settings.is_excluded_gtfs_stop("gtfs_stop_id_3") is True
-        assert zoning_settings.is_excluded_gtfs_stop("gtfs_stop_id_4") is True
-        assert zoning_settings.is_excluded_gtfs_stop("gtfs_stop_id_6") is False
-        zoning_settings.overwrite_gtfs_stop_to_link_mapping(
-            "gtfs_stop_id_3", "planit_link_external_osm_id", IdMapperType.EXTERNAL_ID)
-        assert zoning_settings.has_overwritten_gtfs_stop_to_link_mapping("gtfs_stop_id_3") is True
-        overwritten_mapping: Tuple[Union[int, str], IdMapperType] = \
-            zoning_settings.get_overwritten_gtfs_stop_to_link_mapping("gtfs_stop_id_3")
-        assert overwritten_mapping[0] == "planit_link_external_osm_id"
-        assert overwritten_mapping[1] is IdMapperType.EXTERNAL_ID
-        zoning_settings.add_log_gtfs_stop_to_link_mapping(["gtfs_stop_id_7", "gtfs_stop_id_8"])
-        assert zoning_settings.is_log_gtfs_stop_to_link_mapping("gtfs_stop_id_1") is False
-        assert zoning_settings.is_log_gtfs_stop_to_link_mapping("gtfs_stop_id_7") is True
-        assert zoning_settings.is_log_gtfs_stop_to_link_mapping("gtfs_stop_id_8") is True
-        zoning_settings.disallow_gtfs_stop_to_transfer_zone_joint_mapping(["gtfs_stop_id_9", "gtfs_stop_id_10"])
-        assert zoning_settings.is_disallow_gtfs_stop_to_transfer_zone_joint_mapping("gtfs_stop_id_9") is True
-        assert zoning_settings.is_disallow_gtfs_stop_to_transfer_zone_joint_mapping("gtfs_stop_id_10") is True
-        assert zoning_settings.is_disallow_gtfs_stop_to_transfer_zone_joint_mapping("gtfs_stop_id_11") is False
-        zoning_settings.force_create_new_transfer_zone_for_gtfs_stops(["gtfs_stop_id_11", "gtfs_stop_id_12"])
-        assert zoning_settings.is_force_create_new_transfer_zone_for_gtfs_stop("gtfs_stop_id_11") is True
-        assert zoning_settings.is_force_create_new_transfer_zone_for_gtfs_stop("gtfs_stop_id_12") is True
-        assert zoning_settings.is_force_create_new_transfer_zone_for_gtfs_stop("gtfs_stop_id_13") is False
-
-        # (transfer) zoning settings - new in v0.4.0
-        services_settings = gtfs_reader.settings.services_settings
-        services_settings.exclude_all_gtfs_routes_except_by_short_name(["431", "433"])
-        assert services_settings.is_gtfs_route_included_by_short_name("431") is True
-        assert services_settings.is_gtfs_route_included_by_short_name("433") is True
-        assert services_settings.is_gtfs_route_included_by_short_name("469") is False
-        services_settings.exclude_gtfs_routes_by_short_name(["433"])
-        assert services_settings.is_gtfs_route_included_by_short_name("433") is False
-        services_settings.activate_logging_for_gtfs_route_by_short_name("438x")
-        assert services_settings.is_activated_logging_for_gtfs_route_by_short_name("438x") is True
-        assert services_settings.is_activated_logging_for_gtfs_route_by_short_name("438") is False
-
-        services_settings.add_time_period_filter(
-            datetime.time(hour=6, minute=0, second=0),
-            datetime.time(hour=9, minute=59, second=59)
-        )
-        time_period_filters: Set[Tuple[datetime.time, datetime.time]] = services_settings.get_time_period_filters()
-        assert len(time_period_filters) == 1
-        time_period_filter = time_period_filters.pop()
-        assert time_period_filter[0].hour == 6
-        assert time_period_filter[0].minute == 0
-        assert time_period_filter[0].second == 0
-        assert time_period_filter[1].hour == 9
-        assert time_period_filter[1].minute == 59
-        assert time_period_filter[1].second == 59
-
-        services_settings.day_of_week = DayOfWeek.THURSDAY
-        assert gtfs_reader.settings.services_settings.day_of_week == DayOfWeek.THURSDAY
-
-        services_settings.set_group_identical_gtfs_trips(False)
-        assert services_settings.is_group_identical_gtfs_trips() is False
-        services_settings.set_include_partial_gtfs_trips_if_stops_in_time_period(False)
-        assert services_settings.is_include_partial_gtfs_trips_if_stops_in_time_period() is False
-        services_settings.add_log_gtfs_stop_routes(["gtfs_stop_x", "gtfs_stop_y"])
-        assert services_settings.is_log_gtfs_stop_route("gtfs_stop_x") is True
-        assert services_settings.is_log_gtfs_stop_route("gtfs_stop_y") is True
-        assert services_settings.is_log_gtfs_stop_route("gtfs_stop_z") is False
-
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_converter_matsim_writer_all_properties(self) -> None:
-        OUTPUT_PATH = os.path.join(OSM_PATH, 'output', 'matsim')
-
-        # no correspondence to Java test as we explicitly test non-failure of Python code to test all properties
-        # are accessible on the OSM reader based on the documentation
-        planit = Planit()
-
-        # matsim writer
-        matsim_writer: MatsimIntermodalWriterWrapper = planit.converter_factory.create(
-            ConverterType.INTERMODAL).create_writer(IntermodalWriterType.MATSIM)
-
-        # v0.4.0
-        matsim_writer.set_id_mapper_type(IdMapperType.XML)
-        assert matsim_writer.get_id_mapper_type() is IdMapperType.XML
-
-        # general
-        matsim_writer.settings.set_output_directory(OUTPUT_PATH)
-        matsim_writer.settings.set_country(AUSTRALIA)
-        matsim_writer.settings.network_settings.set_file_name("my_network")
-
-        # network specific
-        network_settings = matsim_writer.settings.network_settings
-        network_settings.set_generate_detailed_link_geometry_file(True)
-        assert network_settings.is_generate_detailed_link_geometry_file() is True
-
-        # v0.4.0
-        network_settings.set_restrict_link_speed_by_supported_modes(True)
-        assert network_settings.is_restrict_link_speed_by_supported_modes() is True
-
-        # zoning specific (only when not writing with services)
-        zoning_settings = matsim_writer.settings.zoning_settings
-        zoning_settings.set_generate_matrix_based_pt_router_files(True)
-        assert zoning_settings.is_generate_matrix_based_pt_router_files() is True
-
-        # pt services specific (only when writing with services) - new to v0.4.0
-        pt_services_settings = matsim_writer.settings.pt_services_settings
-        pt_services_settings.set_await_departures(True)
-        assert pt_services_settings.is_await_departures() is True
-
-        # ensure planit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_converter_geoio_writer_all_properties(self):
-        OUTPUT_PATH = os.path.join(OSM_PATH, 'output', 'geoio')
-
-        # no correspondence to Java test as we explicitly test non-failure of Python code to test all properties
-        # are accessible on the OSM reader based on the documentation
-        planit = Planit()
-
-        # geo writer
-        geoio_writer: GeometryIntermodalWriterWrapper = planit.converter_factory.create(
-            ConverterType.INTERMODAL).create_writer(IntermodalWriterType.SHAPE)
-        geoio_writer.settings.set_output_directory(OUTPUT_PATH)
-        geoio_writer.settings.set_country(AUSTRALIA)
-
-        ########
-        # Network settings
-        network_settings = geoio_writer.settings.network_settings
-        network_settings.set_persist_links(False)
-        assert network_settings.is_persist_links() is False
-        network_settings.set_persist_nodes(False)
-        assert network_settings.is_persist_nodes() is False
-        # todo: add support for persisting link segments on/off
-        network_settings.set_links_file_name("links_file_name")
-        assert network_settings.get_links_file_name() == "links_file_name"
-        network_settings.set_nodes_file_name("nodes_file_name")
-        assert network_settings.get_nodes_file_name() == "nodes_file_name"
-
-        ########
-        # Zoning settings
-        zoning_settings = geoio_writer.settings.zoning_settings
-
-        zoning_settings.set_persist_virtual_network(True)
-        assert zoning_settings.is_persist_virtual_network() is True
-
-        zoning_settings.set_persist_od_zones(False)
-        assert zoning_settings.is_persist_od_zones() is False
-        zoning_settings.set_persist_transfer_zones(False)
-        assert zoning_settings.is_persist_transfer_zones() is False
-        zoning_settings.set_od_zones_file_name("od_file_name")
-        assert zoning_settings.get_od_zones_file_name() == "od_file_name"
-        zoning_settings.set_transfer_zones_file_name("transfer_file_name")
-        assert zoning_settings.get_transfer_zones_file_name() == "transfer_file_name"
-
-        zoning_settings.set_persist_od_connectoids(False)
-        assert zoning_settings.is_persist_od_connectoids() is False
-        zoning_settings.set_persist_transfer_connectoids(False)
-        assert zoning_settings.is_persist_transfer_connectoids() is False
-        zoning_settings.set_od_connectoids_file_name("odc_file_name")
-        assert zoning_settings.get_od_connectoids_file_name() == "odc_file_name"
-        zoning_settings.set_transfer_connectoids_file_name("transferc_file_name")
-        assert zoning_settings.get_transfer_connectoids_file_name() == "transferc_file_name"
-
-        zoning_settings.set_connectoid_edges_file_name("conn_edges_file_name")
-        assert zoning_settings.get_connectoid_edges_file_name() == "conn_edges_file_name"
-        zoning_settings.set_connectoid_segments_file_name("connectoid_seg_file_name")
-        assert zoning_settings.get_connectoid_segments_file_name() == "connectoid_seg_file_name"
-
-        ########
-        # Service network settings
-        service_network_settings = geoio_writer.settings.service_network_settings
-        service_network_settings.set_persist_service_legs(False)
-        assert service_network_settings.is_persist_service_legs() is False
-        service_network_settings.set_persist_service_nodes(False)
-        assert service_network_settings.is_persist_service_nodes() is False
-        service_network_settings.set_persist_service_leg_segments(False)
-        assert service_network_settings.is_persist_service_leg_segments() is False
-        service_network_settings.set_service_legs_file_name("sl_file_name")
-        assert service_network_settings.get_service_legs_file_name() == "sl_file_name"
-        service_network_settings.set_service_leg_segments_file_name("sls_file_name")
-        assert service_network_settings.get_service_leg_segments_file_name() == "sls_file_name"
-        service_network_settings.set_service_nodes_file_name("sn_file_name")
-        assert service_network_settings.get_service_nodes_file_name() == "sn_file_name"
-
-        ########
-        # Routed Services  settings
-        routed_services_settings = geoio_writer.settings.routed_services_settings
-        routed_services_settings.set_persist_services(False)
-        assert routed_services_settings.is_persist_services() is False
-        routed_services_settings.set_persist_trips_schedule(False)
-        assert routed_services_settings.is_persist_trips_schedule() is False
-        routed_services_settings.set_persist_trips_frequency(False)
-        assert routed_services_settings.is_persist_trips_frequency() is False
-        routed_services_settings.set_services_file_name("s_file_name")
-        assert routed_services_settings.get_services_file_name() == "s_file_name"
-        routed_services_settings.set_trips_schedule_file_name("ts_file_name")
-        assert routed_services_settings.get_trips_schedule_file_name() == "ts_file_name"
-        routed_services_settings.set_trips_frequency_file_name("tf_file_name")
-        assert routed_services_settings.get_trips_frequency_file_name() == "tf_file_name"
-
-        # ensure planit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    def test_converter_planit_writer_reader_all_properties(self):
-        OUTPUT_PATH = os.path.join(PLANIT_PATH, 'output', 'planit')
-
-        # no correspondence to Java test as we explicitly test non-failure of Python code to test all properties
-        # are accessible on the OSM reader based on the documentation
-        planit = Planit()
-
-        # intermodal converter
-        intermodal_converter = planit.converter_factory.create(ConverterType.INTERMODAL)
-
-        ###############
-        # PLANit reader       
-        planit_reader = intermodal_converter.create_reader(IntermodalReaderType.PLANIT)
-        planit_reader.settings.set_input_directory(PLANIT_PATH)
-
-        # network settings
-        planit_reader.settings.network_settings.set_input_directory(OSM_PATH)
-        planit_reader.settings.network_settings.set_xml_file_extension(".not_xml")
-
-        # zoning settings
-        planit_reader.settings.zoning_settings.set_input_directory(OSM_PATH)
-        planit_reader.settings.zoning_settings.set_xml_file_extension(".not_xml")
-
-        # service network settings
-        planit_reader.settings.service_network_settings.set_xml_file_extension(".not_xml")
-
-        # routed services settings
-        planit_reader.settings.routed_services_settings.set_xml_file_extension(".not_xml")
-
-        ###############
-        # PLANit writer        
-        planit_writer = intermodal_converter.create_writer(IntermodalWriterType.PLANIT)
-
-        # global settings 
-        planit_writer.settings.set_output_directory(OUTPUT_PATH)
-        planit_writer.settings.set_country(AUSTRALIA)
-
-        # network settings
-        planit_writer.settings.network_settings.set_output_directory(OUTPUT_PATH)
-        planit_writer.settings.network_settings.set_file_name("network.xml")
-
-        # zoning settings
-        planit_writer.settings.zoning_settings.set_output_directory(OUTPUT_PATH)
-        planit_writer.settings.zoning_settings.set_file_name("zoning.xml")
-
-        # service network settings
-        planit_writer.settings.service_network_settings.set_output_directory(OUTPUT_PATH)
-        planit_writer.settings.service_network_settings.set_file_name("service_network.xml")
-
-        # routed services settings
-        planit_writer.settings.routed_services_settings.set_output_directory(OUTPUT_PATH)
-        planit_writer.settings.routed_services_settings.set_file_name("routed_services.xml")
-        planit_writer.settings.routed_services_settings.set_log_services_without_trips(False)
-        # not yet documented/supported
-        # planit_writer.settings.routed_services_settings.set_trip_frequency_time_unit(...)
-
-        # ensure planit connection is reset
-        planit.force_stop_java()
-        gc.collect()
-
-    if __name__ == '__main__':
-        unittest.main()
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,5 @@
+# The PLANit writer settings of the test converting the ActivitySim Sydney sample next to this file to discrete
+# demands, writing into the PLANit output folder
+planitIoWriterSettings: 1
+outputDirectory: ../output/planit
+country: Australia

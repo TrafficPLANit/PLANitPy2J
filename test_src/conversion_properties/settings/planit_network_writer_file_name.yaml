@@ -1,2 +1,3 @@
 planitIoWriterSettings: 1
-fileName: network_from_settings.xml
+network:
+  fileName: network_from_settings.xml

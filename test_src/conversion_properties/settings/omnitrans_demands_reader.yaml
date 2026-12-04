@@ -1,0 +1,7 @@
+# The grid export has no matrix; the tests make the demands reader without reading it
+planitOmniTransReaderSettings: 1
+demands:
+  demandFilesPerModeType: {CAR: ../../../testdata/converter/omnitrans/input/grid/grid_car_matrix.csv}
+  timePeriod:
+    duration: {value: 1, unit: HOUR}
+    startTimeSinceMidnight: {value: 8, unit: HOUR}

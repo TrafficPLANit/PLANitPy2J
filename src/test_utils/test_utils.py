@@ -1,4 +1,7 @@
+import gc
 import os
+import unittest
+
 import pandas as pd
 from planit import *
 from builtins import staticmethod
@@ -21,8 +24,10 @@ class PlanItHelper:
         :param max_iterations: the maximum number of iterations for the current unit test
         :param epsilon: the convergence epsilon for the current unit test
         :param description: the name to be used to identify input and output files
-        :param output_type_configuration_option: used to specify which properties to remove from link output type configuration
-        :param project_path: directory of XML input file (if omitted, defaults to None which will make methods use the current directory)
+        :param output_type_configuration_option: used to specify which properties to remove from link output type
+        configuration
+        :param project_path: directory of XML input file (if omitted, defaults to None which will make methods use the
+        current directory)
         :param deactivate_file_output: if True, deactivate the file output formatter and store results in memory only
         """
         planit.set(TrafficAssignment.TRADITIONAL_STATIC)
@@ -40,7 +45,7 @@ class PlanItHelper:
             planit.assignment.link_configuration.remove(OutputProperty.UPSTREAM_NODE_XML_ID)
 
         planit.assignment.activate_output(OutputType.OD)
-        planit.assignment.od_configuration.deactivate(OdSkimSubOutputType.NONE)
+        planit.assignment.od_configuration.deactivate(SkimSubOutputType.NONE)
         planit.assignment.od_configuration.remove(OutputProperty.TIME_PERIOD_XML_ID)
         planit.assignment.od_configuration.remove(OutputProperty.RUN_ID)
         planit.assignment.activate_output(OutputType.PATH)
@@ -69,8 +74,10 @@ class PlanItHelper:
         :param max_iterations: the maximum number of iterations for the current unit test
         :param epsilon: the convergence epsilon for the current unit test
         :param description: the name to be used to identify input and output files
-        :param output_type_configuration_option: used to specify which properties to remove from link output type configuration
-        :param project_path: directory of XML input file (if omitted, defaults to None which will make methods use the current directory)
+        :param output_type_configuration_option: used to specify which properties to remove from link output type
+        configuration
+        :param project_path: directory of XML input file (if omitted, defaults to None which will make methods use the
+        current directory)
         :param deactivate_file_output: if True, deactivate the file output formatter and store results in memory only
         """
         plan_it.set(TrafficAssignment.TRADITIONAL_STATIC)
@@ -90,7 +97,7 @@ class PlanItHelper:
             plan_it.assignment.link_configuration.remove(OutputProperty.UPSTREAM_NODE_XML_ID)
 
         plan_it.assignment.activate_output(OutputType.OD)
-        plan_it.assignment.od_configuration.deactivate(OdSkimSubOutputType.NONE)
+        plan_it.assignment.od_configuration.deactivate(SkimSubOutputType.NONE)
         plan_it.assignment.od_configuration.remove(OutputProperty.TIME_PERIOD_XML_ID)
         plan_it.assignment.od_configuration.remove(OutputProperty.RUN_ID)
         plan_it.assignment.activate_output(OutputType.PATH)
@@ -113,13 +120,16 @@ class PlanItHelper:
     def run_test_without_activating_outputs(plan_it: PlanitProject, max_iterations, epsilon, description,
                                             output_type_configuration_option, project_path=None,
                                             deactivate_file_output=False):
-        """Top-level method which runs unit tests without activating output configurations (these should come on automatically)
+        """Top-level method which runs unit tests without activating output configurations (these should come on
+        automatically)
         :param plan_it PLANit object (with any initial costs already defined)
         :param max_iterations the maximum number of iterations for the current unit test
         :param epsilon the convergence epsilon for the current unit test
         :param description the name to be used to identify input and output files
-        :param output_type_configuration_option used to specify which properties to remove from link output type configuration
-        :param project_path directory of XML input file (if omitted, defaults to None which will make methods use the current directory)
+        :param output_type_configuration_option used to specify which properties to remove from link output type
+        configuration
+        :param project_path directory of XML input file (if omitted, defaults to None which will make methods use the
+        current directory)
         :param deactivate_file_output if True, deactivate the file output formatter and store results in memory only
         """
 
@@ -232,7 +242,8 @@ class PlanItHelper:
 
     @staticmethod
     def compare_csv_files_and_clean_up(output_type: OutputType, description, file_name, project_path=None):
-        """Compare the file of test results with the file of standard results, and delete the test results file if they are equal
+        """Compare the file of test results with the file of standard results, and delete the test results file if they
+        are equal
         :param output_type type of the output file (link, origin-destination or path)
         :param description root name of the output file
         :param project_path directory of the output file
@@ -247,3 +258,29 @@ class PlanItHelper:
         if comparison_result:
             os.remove(full_file_name)
         return comparison_result
+
+
+class PlanitTestCase(unittest.TestCase):
+    """ A test case whose tests share one Planit, its Java gateway started before the first test of the class and
+    stopped after the last. Starting the gateway takes about a second, which a class of many small tests otherwise pays
+    for each test. A Planit holds a single assignment project, so a class running several assignments makes a Planit
+    per test instead
+    """
+
+    planit: Planit
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.planit = Planit()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.planit.force_stop_java()
+        gc.collect()
+
+    def converter(self, converter_type: ConverterType):
+        """ the converter of the given type
+        :param converter_type: of the converter
+        :return the converter
+        """
+        return self.planit.converter_factory.create(converter_type)

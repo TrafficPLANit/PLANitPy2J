@@ -1,5 +1,6 @@
 from abc import abstractmethod
-from typing import List, Optional, Union
+from enum import Enum
+from typing import List, NoReturn, Optional, Union
 
 from py4j import java_collections
 from py4j.java_gateway import JavaObject
@@ -18,7 +19,6 @@ from planit import IntermodalWriterWrapper
 from planit import MatsimIntermodalWriterWrapper
 from planit import MatsimNetworkWriterWrapper
 from planit import NetworkReaderType
-from planit import ZoningReaderWrapper
 from planit import NetworkWriterType
 from planit import NetworkWriterWrapper
 from planit import OsmIntermodalReaderWrapper
@@ -29,6 +29,17 @@ from planit import PlanitIntermodalWriterWrapper
 from planit import PlanitNetworkReaderWrapper
 from planit import PlanitNetworkWriterWrapper
 from planit import GeometryIntermodalWriterWrapper
+from planit import OtNetworkReaderWrapper
+from planit import OtZoningReaderWrapper
+from planit import OtDemandsReaderWrapper
+from planit import OtIntermodalReaderWrapper
+from planit import DiscreteDemandsReaderType
+from planit import DiscreteDemandsWriterType
+from planit import DiscreteDemandsConverterWrapper
+from planit import DiscreteDemandsReaderWrapper
+from planit import DiscreteDemandsWriterWrapper
+from planit import ActivitySimDiscreteDemandsReaderWrapper
+from planit import PlanitDiscreteDemandsWriterWrapper
 
 
 def _to_java_settings_sources(settings_files: Union[str, List[str]]) -> java_collections.JavaList:
@@ -45,12 +56,19 @@ def _to_java_settings_sources(settings_files: Union[str, List[str]]) -> java_col
             GatewayUtils.to_java_path(settings_file)) for settings_file in settings_files])
 
 
+def _refuse_unsupported_type(reader_or_writer_type: Enum) -> NoReturn:
+    """ refuse a reader or writer type the converter asked for does not make
+    :param reader_or_writer_type: the type asked for, named with its enum, such as NetworkReaderType.OSM
+    """
+    raise ValueError(f"Unsupported reader or writer type {reader_or_writer_type}")
+
+
 def _write_default_settings_file(java_default_settings: JavaObject, settings_file_path: str) -> None:
     """ write Java settings made on their defaults to a settings file, every key with its description
     :param java_default_settings: settings made on their defaults
     :param settings_file_path: the settings file to write
     """
-    java_default_settings.writeSettingsFile(
+    java_default_settings.writeToYamlFile(
         GatewayUtils.to_java_path(settings_file_path),
         GatewayUtils.get_package_jvm().org.goplanit.utils.settings.SettingsFileContentType.ALL_KEYS, True)
 
@@ -130,122 +148,112 @@ class NetworkConverter(_ConverterBase):
     #     NETWORK READER FACTORY METHODS
     #####################################
 
-    def __create_osm_network_reader(self, settings_files: Union[str, List[str]]) -> OsmNetworkReaderWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.osm.converter.settings.OsmReaderSettingsFactory. \
-            createNetworkReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+    @staticmethod
+    def __create_osm_network_reader(settings_files: Union[str, List[str]]) -> OsmNetworkReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.osm.converter.network.settings. \
+            OsmNetworkReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         java_network_reader = \
             GatewayUtils.get_package_jvm().org.goplanit.osm.converter.network.OsmNetworkReaderFactory.create(
                 java_settings)
         return OsmNetworkReaderWrapper(java_network_reader)
 
-    def __create_planit_network_reader(self) -> PlanitNetworkReaderWrapper:
-        java_network_reader = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.network.PlanitNetworkReaderFactory.create()
-        return PlanitNetworkReaderWrapper(java_network_reader)
-
-    def __create_planit_network_reader_from_files(self, settings_files: Union[str, List[str]]) \
+    @staticmethod
+    def __create_planit_network_reader(settings_files: Union[str, List[str]]) \
             -> PlanitNetworkReaderWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlReaderSettingsFactory. \
-            createNetworkReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.network. \
+            PlanitNetworkReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitNetworkReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.network.PlanitNetworkReaderFactory.create(
                 java_settings))
 
-    def __create_tntp_network_reader(self) -> TntpNetworkReaderWrapper:
-        java_network_reader = \
-            GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.network.TntpNetworkReaderFactory.create()
-        return TntpNetworkReaderWrapper(java_network_reader)
+    @staticmethod
+    def __create_tntp_network_reader(settings_files: Union[str, List[str]]) -> TntpNetworkReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.network. \
+            TntpNetworkReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return TntpNetworkReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.network.TntpNetworkReaderFactory.create(
+                java_settings))
+
+    @staticmethod
+    def __create_omnitrans_network_reader(settings_files: Union[str, List[str]]) -> OtNetworkReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.ot.converter.network. \
+            OtNetworkReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return OtNetworkReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.ot.converter.network.OtNetworkReaderFactory.create(
+                java_settings))
 
     #####################################
     #     NETWORK WRITER FACTORY METHODS
     #####################################
 
-    def __create_matsim_network_writer(self) -> MatsimNetworkWriterWrapper:
-        java_network_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.network.MatsimNetworkWriterFactory.create()
-        return MatsimNetworkWriterWrapper(java_network_writer)
-
-    def __create_geoio_network_writer(self) -> GeometryNetworkWriterWrapper:
-        java_network_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.network.GeometryNetworkWriterFactory.create()
-        return GeometryNetworkWriterWrapper(java_network_writer)
-
-    def __create_planit_network_writer(self) -> PlanitNetworkWriterWrapper:
-        java_network_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.network.PlanitNetworkWriterFactory.create()
-        return PlanitNetworkWriterWrapper(java_network_writer)
-
-    def __create_planit_network_writer_from_files(self, settings_files: Union[str, List[str]]) \
+    @staticmethod
+    def __create_planit_network_writer(settings_files: Union[str, List[str]]) \
             -> PlanitNetworkWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlWriterSettingsFactory. \
-            createNetworkWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.network. \
+            PlanitNetworkWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitNetworkWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.network.PlanitNetworkWriterFactory.create(
                 java_settings))
 
-    def __create_matsim_network_writer_from_files(self, settings_files: Union[str, List[str]]) \
+    @staticmethod
+    def __create_geoio_network_writer(settings_files: Union[str, List[str]]) \
+            -> GeometryNetworkWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.network. \
+            GeometryNetworkWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return GeometryNetworkWriterWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.network.GeometryNetworkWriterFactory.create(
+                java_settings))
+
+    @staticmethod
+    def __create_matsim_network_writer(settings_files: Union[str, List[str]]) \
             -> MatsimNetworkWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.MatsimWriterSettingsFactory. \
-            createNetworkWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.network. \
+            MatsimNetworkWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return MatsimNetworkWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.network.MatsimNetworkWriterFactory.create(
                 java_settings))
 
     def create_reader(self, network_reader_type: NetworkReaderType,
-                      country: Optional[str] = None) -> ZoningReaderWrapper:
-        """ factory method to create a network reader compatible with this converter, for a reader not made from
-        settings files; the OSM reader is made with create_yaml_based_reader
-        :param network_reader_type: the type of reader to create
-        :param country: optional argument specifying the country of the source network. Used by some readers to
-        initialise default settings. If absent, no country specific information is used in initialising defaults
-        :return the created reader
-        """
-        if not isinstance(network_reader_type, NetworkReaderType): raise Exception(
-            "Network reader type provided is not of NetworkReaderType, unable to instantiate")
-
-        if network_reader_type == NetworkReaderType.OSM:
-            raise ValueError("An OSM reader is made from settings files, with create_yaml_based_reader")
-        elif network_reader_type == NetworkReaderType.PLANIT:
-            return self.__create_planit_network_reader()
-        elif network_reader_type == NetworkReaderType.TNTP:
-            return self.__create_tntp_network_reader()
-        else:
-            raise Exception("Unsupported network reader type provided, unable to instantiate")
-
-    def create_yaml_based_reader(self, network_reader_type: NetworkReaderType,
-                                 settings_files: Union[str, List[str]]) -> NetworkReaderWrapper:
+                      settings_files: Union[str, List[str]]) -> NetworkReaderWrapper:
         """ factory method to create a network reader compatible with this converter, made from settings files: the
-        OSM and PLANit readers
+        OSM, PLANit, TNTP and OmniTRANS readers
         :param network_reader_type: the type of reader to create
         :param settings_files: one settings file, or several applied in order, a later file winning; for OSM the
         country is the key country of the files
         :return the created reader
         """
         if network_reader_type == NetworkReaderType.OSM:
-            return self.__create_osm_network_reader(settings_files)
+            return NetworkConverter.__create_osm_network_reader(settings_files)
         if network_reader_type == NetworkReaderType.PLANIT:
-            return self.__create_planit_network_reader_from_files(settings_files)
-        raise ValueError(f"No settings files for the {network_reader_type} reader yet, it is made with create_reader")
+            return NetworkConverter.__create_planit_network_reader(settings_files)
+        if network_reader_type == NetworkReaderType.TNTP:
+            return NetworkConverter.__create_tntp_network_reader(settings_files)
+        if network_reader_type == NetworkReaderType.OMNITRANS:
+            return NetworkConverter.__create_omnitrans_network_reader(settings_files)
+        _refuse_unsupported_type(network_reader_type)
 
-    def create_yaml_based_writer(self, network_writer_type: NetworkWriterType,
-                                 settings_files: Union[str, List[str]]) -> NetworkWriterWrapper:
+    def create_writer(self, network_writer_type: NetworkWriterType,
+                      settings_files: Union[str, List[str]]) -> NetworkWriterWrapper:
         """ factory method to create a network writer compatible with this converter, made from settings files: the
-        PLANit and MATSim writers
+        PLANit, MATSim and GeoIO writers
         :param network_writer_type: the type of writer to create
         :param settings_files: one settings file, or several applied in order, a later file winning
         :return the created writer
         """
         if network_writer_type == NetworkWriterType.PLANIT:
-            return self.__create_planit_network_writer_from_files(settings_files)
+            return NetworkConverter.__create_planit_network_writer(settings_files)
         if network_writer_type == NetworkWriterType.MATSIM:
-            return self.__create_matsim_network_writer_from_files(settings_files)
-        raise ValueError(f"No settings files for the {network_writer_type} writer yet, it is made with create_writer")
+            return NetworkConverter.__create_matsim_network_writer(settings_files)
+        if network_writer_type == NetworkWriterType.GEOIO:
+            return NetworkConverter.__create_geoio_network_writer(settings_files)
+        _refuse_unsupported_type(network_writer_type)
 
     def write_default_settings_file(self, reader_or_writer_type: Union[NetworkReaderType, NetworkWriterType],
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
-        create_yaml_based_reader or create_yaml_based_writer: for the OSM and PLANit readers and the PLANit and MATSim
-        writers. Keys without a default, such as the input source, are written commented out, to fill in
+        create_reader or create_writer: for the OSM, PLANit, TNTP and OmniTRANS readers and the
+        PLANit, MATSim and GeoIO writers. Keys without a default, such as the input source, are written commented out,
+        to fill in
         :param reader_or_writer_type: the type of reader or writer whose settings to write
         :param settings_file_path: the settings file to write
         :param country: whose defaults to write, written as the key country of the file, the global ones when absent;
@@ -253,11 +261,19 @@ class NetworkConverter(_ConverterBase):
         """
         if reader_or_writer_type == NetworkReaderType.OSM:
             _write_default_settings_file(
-                GatewayUtils.get_package_jvm().org.goplanit.osm.converter.settings.OsmReaderSettingsFactory.
-                createNetworkReaderSettings(_country_or_global(country)), settings_file_path)
+                GatewayUtils.get_package_jvm().org.goplanit.osm.converter.network.settings.
+                OsmNetworkReaderSettings(_country_or_global(country)), settings_file_path)
         elif reader_or_writer_type == NetworkReaderType.PLANIT:
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.network.PlanitNetworkReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == NetworkReaderType.TNTP:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.network.TntpNetworkReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == NetworkReaderType.OMNITRANS:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.ot.converter.network.OtNetworkReaderSettings(),
                 settings_file_path, country)
         elif reader_or_writer_type == NetworkWriterType.PLANIT:
             _write_default_writer_settings_file(
@@ -267,25 +283,12 @@ class NetworkConverter(_ConverterBase):
             _write_default_writer_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.network.MatsimNetworkWriterSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == NetworkWriterType.GEOIO:
+            _write_default_writer_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.network.GeometryNetworkWriterSettings(),
+                settings_file_path, country)
         else:
-            raise ValueError(f"No settings files for the {reader_or_writer_type} reader or writer yet")
-
-    def create_writer(self, network_writer_type: NetworkWriterType) -> NetworkWriterWrapper:
-        """ factory method to create a network writer compatible with this converter
-        :param network_writer_type: the type of writer to create
-        :return the created writer
-        """
-        if not isinstance(network_writer_type, NetworkWriterType): raise Exception(
-            "Network writer type provided is not of NetworkWriterType, unable to instantiate")
-
-        if network_writer_type == NetworkWriterType.MATSIM:
-            return self.__create_matsim_network_writer()
-        if network_writer_type == NetworkWriterType.SHAPE:
-            return self.__create_geoio_network_writer()
-        elif network_writer_type == NetworkWriterType.PLANIT:
-            return self.__create_planit_network_writer()
-        else:
-            raise Exception("Unsupported network writer type provided, unable to instantiate")
+            _refuse_unsupported_type(reader_or_writer_type)
 
 
 class ZoningConverter(_ConverterBase):
@@ -309,26 +312,30 @@ class ZoningConverter(_ConverterBase):
     #####################################
 
     @staticmethod
-    def __create_planit_zoning_reader(reference_reader: ZoningReaderWrapper) -> PlanitZoningReaderWrapper:
-        java_zoning_reader = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningReaderFactory.create(
-                reference_reader.java)
-        return PlanitZoningReaderWrapper(java_zoning_reader)
-
-    @staticmethod
-    def __create_tntp_zoning_reader(reference_reader: ZoningReaderWrapper) -> TntpZoningReaderWrapper:
-        java_zoning_reader = \
+    def __create_tntp_zoning_reader(settings_files: Union[str, List[str]],
+                                    reference_reader: NetworkReaderWrapper) -> TntpZoningReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.zoning. \
+            TntpZoningReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return TntpZoningReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.zoning.TntpZoningReaderFactory.create(
-                reference_reader.java)
-        return TntpZoningReaderWrapper(java_zoning_reader)
+                java_settings, reference_reader.java))
 
     @staticmethod
-    def __create_planit_zoning_reader_from_files(settings_files: Union[str, List[str]],
-                                                 reference_reader: NetworkReaderWrapper) -> PlanitZoningReaderWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlReaderSettingsFactory. \
-            createZoningReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+    def __create_planit_zoning_reader(settings_files: Union[str, List[str]],
+                                      reference_reader: NetworkReaderWrapper) -> PlanitZoningReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning. \
+            PlanitZoningReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitZoningReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningReaderFactory.create(
+                java_settings, reference_reader.java))
+
+    @staticmethod
+    def __create_omnitrans_zoning_reader(settings_files: Union[str, List[str]],
+                                         reference_reader: NetworkReaderWrapper) -> OtZoningReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.ot.converter.zoning. \
+            OtZoningReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return OtZoningReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.ot.converter.zoning.OtZoningReaderFactory.create(
                 java_settings, reference_reader.java))
 
     #####################################
@@ -336,78 +343,59 @@ class ZoningConverter(_ConverterBase):
     #####################################
 
     @staticmethod
-    def __create_planit_zoning_writer() -> PlanitZoningWriterWrapper:
-        java_zoning_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningWriterFactory.create()
-        return PlanitZoningWriterWrapper(java_zoning_writer)
+    def __create_geoio_zoning_writer(settings_files: Union[str, List[str]]) -> GeometryZoningWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning. \
+            GeometryZoningWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return GeometryZoningWriterWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning.GeometryZoningWriterFactory.create(
+                java_settings))
 
     @staticmethod
-    def __create_geoio_zoning_writer() -> GeometryZoningWriterWrapper:
-        java_zoning_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning.GeometryZoningWriterFactory.create()
-        return GeometryZoningWriterWrapper(java_zoning_writer)
-
-    @staticmethod
-    def __create_planit_zoning_writer_from_files(settings_files: Union[str, List[str]]) -> PlanitZoningWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlWriterSettingsFactory. \
-            createZoningWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+    def __create_planit_zoning_writer(settings_files: Union[str, List[str]]) -> PlanitZoningWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning. \
+            PlanitZoningWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitZoningWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningWriterFactory.create(
                 java_settings))
 
-    def create_reader(self,
-                      zoning_reader_type: ZoningReaderType,
+    def create_reader(self, zoning_reader_type: ZoningReaderType, settings_files: Union[str, List[str]],
                       reference_reader: NetworkReaderWrapper = None) -> ZoningReaderWrapper:
-        """ factory method to create a zoning reader compatible with this converter.
-
-        :param zoning_reader_type: the type of reader to create
-        :param reference_reader: specifying a reference reader that is used to construct network from
-        a different source than its own to be used when constructing the zoning
-        :return created reader
-        """
-        if not isinstance(zoning_reader_type, ZoningReaderType):
-            raise Exception(
-                "Zoning reader type provided is not of ZoningReaderType, unable to instantiate")
-
-        elif zoning_reader_type == ZoningReaderType.PLANIT:
-            return ZoningConverter.__create_planit_zoning_reader(reference_reader)
-        elif zoning_reader_type == ZoningReaderType.TNTP:
-            return ZoningConverter.__create_tntp_zoning_reader(reference_reader)
-        else:
-            raise Exception("Unsupported zoning reader type provided, unable to instantiate")
-
-    def create_yaml_based_reader(self, zoning_reader_type: ZoningReaderType, settings_files: Union[str, List[str]],
-                                 reference_reader: NetworkReaderWrapper = None) -> ZoningReaderWrapper:
         """ factory method to create a zoning reader compatible with this converter, made from settings files: the
-        PLANit reader
+        PLANit, TNTP and OmniTRANS readers
 
         :param zoning_reader_type: the type of reader to create
         :param settings_files: one settings file, or several applied in order, a later file winning
-        :param reference_reader: the network reader whose network the zoning is read on, as for create_reader
+        :param reference_reader: the network reader whose network the zoning is read on
         :return the created reader
         """
         if zoning_reader_type == ZoningReaderType.PLANIT:
-            return ZoningConverter.__create_planit_zoning_reader_from_files(settings_files, reference_reader)
-        raise ValueError(f"No settings files for the {zoning_reader_type} reader yet, it is made with create_reader")
+            return ZoningConverter.__create_planit_zoning_reader(settings_files, reference_reader)
+        if zoning_reader_type == ZoningReaderType.TNTP:
+            return ZoningConverter.__create_tntp_zoning_reader(settings_files, reference_reader)
+        if zoning_reader_type == ZoningReaderType.OMNITRANS:
+            return ZoningConverter.__create_omnitrans_zoning_reader(settings_files, reference_reader)
+        _refuse_unsupported_type(zoning_reader_type)
 
-    def create_yaml_based_writer(self, zoning_writer_type: ZoningWriterType,
-                                 settings_files: Union[str, List[str]]) -> ZoningWriterWrapper:
+    def create_writer(self, zoning_writer_type: ZoningWriterType,
+                      settings_files: Union[str, List[str]]) -> ZoningWriterWrapper:
         """ factory method to create a zoning writer compatible with this converter, made from settings files: the
-        PLANit writer, given the network the reader read when converting
+        PLANit and GeoIO writers, given the network the reader read when converting
 
         :param zoning_writer_type: the type of writer to create
         :param settings_files: one settings file, or several applied in order, a later file winning
         :return the created writer
         """
         if zoning_writer_type == ZoningWriterType.PLANIT:
-            return ZoningConverter.__create_planit_zoning_writer_from_files(settings_files)
-        raise ValueError(f"No settings files for the {zoning_writer_type} writer yet, it is made with create_writer")
+            return ZoningConverter.__create_planit_zoning_writer(settings_files)
+        if zoning_writer_type == ZoningWriterType.GEOIO:
+            return ZoningConverter.__create_geoio_zoning_writer(settings_files)
+        _refuse_unsupported_type(zoning_writer_type)
 
     def write_default_settings_file(self, reader_or_writer_type: Union[ZoningReaderType, ZoningWriterType],
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
-        create_yaml_based_reader or create_yaml_based_writer: for the PLANit reader and writer. Keys without a default,
-        such as the input source, are written commented out, to fill in
+        create_reader or create_writer: for the PLANit, TNTP and OmniTRANS readers and the PLANit
+        and GeoIO writers. Keys without a default, such as the input source, are written commented out, to fill in
 
         :param reader_or_writer_type: the type of reader or writer whose settings to write
         :param settings_file_path: the settings file to write
@@ -418,29 +406,24 @@ class ZoningConverter(_ConverterBase):
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningReaderSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == ZoningReaderType.TNTP:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.zoning.TntpZoningReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == ZoningReaderType.OMNITRANS:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.ot.converter.zoning.OtZoningReaderSettings(),
+                settings_file_path, country)
         elif reader_or_writer_type == ZoningWriterType.PLANIT:
             _write_default_writer_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.zoning.PlanitZoningWriterSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == ZoningWriterType.GEOIO:
+            _write_default_writer_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning.GeometryZoningWriterSettings(),
+                settings_file_path, country)
         else:
-            raise ValueError(f"No settings files for the {reader_or_writer_type} reader or writer yet")
-
-    def create_writer(self, zoning_writer_type: ZoningWriterType) -> ZoningWriterWrapper:
-        """ factory method to create a zoning reader compatible with this converter.
-
-        :param zoning_writer_type: the type of writer to create
-        :return created writer
-        """
-        if not isinstance(zoning_writer_type, ZoningWriterType):
-            raise Exception(
-                "Zoning reader type provided is not of ZoningReaderType, unable to instantiate")
-
-        elif zoning_writer_type == ZoningWriterType.PLANIT:
-            return ZoningConverter.__create_planit_zoning_writer()
-        elif zoning_writer_type == ZoningWriterType.SHAPE:
-            return ZoningConverter.__create_geoio_zoning_writer()
-        else:
-            raise Exception("Unsupported zoning writer type provided, unable to instantiate")
+            _refuse_unsupported_type(reader_or_writer_type)
 
 
 class DemandsConverter(_ConverterBase):
@@ -464,27 +447,33 @@ class DemandsConverter(_ConverterBase):
     #####################################
 
     @staticmethod
-    def __create_planit_demands_reader(reference_zoning_reader: ZoningReaderWrapper) -> PlanitDemandsReaderWrapper:
-        java_reader = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsReaderFactory.create(
-                reference_zoning_reader.java)
-        return PlanitDemandsReaderWrapper(java_reader)
-
-    @staticmethod
-    def __create_tntp_demands_reader(reference_zoning_reader: ZoningReaderWrapper) -> TntpDemandsReaderWrapper:
-        java_reader = \
+    def __create_tntp_demands_reader(settings_files: Union[str, List[str]],
+                                     reference_zoning_reader: ZoningReaderWrapper) \
+            -> TntpDemandsReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.demands. \
+            TntpDemandsReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return TntpDemandsReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.demands.TntpDemandsReaderFactory.create(
-                reference_zoning_reader.java)
-        return TntpDemandsReaderWrapper(java_reader)
+                java_settings, reference_zoning_reader.java))
 
     @staticmethod
-    def __create_planit_demands_reader_from_files(settings_files: Union[str, List[str]],
-                                                  reference_zoning_reader: ZoningReaderWrapper) \
+    def __create_planit_demands_reader(settings_files: Union[str, List[str]],
+                                       reference_zoning_reader: ZoningReaderWrapper) \
             -> PlanitDemandsReaderWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlReaderSettingsFactory. \
-            createDemandsReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDemandsReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitDemandsReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsReaderFactory.create(
+                java_settings, reference_zoning_reader.java))
+
+    @staticmethod
+    def __create_omnitrans_demands_reader(settings_files: Union[str, List[str]],
+                                          reference_zoning_reader: ZoningReaderWrapper) \
+            -> OtDemandsReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.ot.converter.demands. \
+            OtDemandsReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return OtDemandsReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.ot.converter.demands.OtDemandsReaderFactory.create(
                 java_settings, reference_zoning_reader.java))
 
     #####################################
@@ -492,53 +481,35 @@ class DemandsConverter(_ConverterBase):
     #####################################
 
     @staticmethod
-    def __create_planit_demands_writer() -> PlanitDemandsWriterWrapper:
-        java_writer = \
-            GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsWriterFactory.create()
-        return PlanitDemandsWriterWrapper(java_writer)
-
-    @staticmethod
-    def __create_planit_demands_writer_from_files(settings_files: Union[str, List[str]]) \
+    def __create_planit_demands_writer(settings_files: Union[str, List[str]]) \
             -> PlanitDemandsWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlWriterSettingsFactory. \
-            createDemandsWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDemandsWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitDemandsWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsWriterFactory.create(
                 java_settings))
 
-    def create_reader(self,
-                      demands_reader_type: DemandsReaderType, reference_zoning_reader: ZoningReaderWrapper = None) \
-            -> DemandsReaderWrapper:
-        """ factory method to create a demands reader compatible with this converter
-
-        :param demands_reader_type: the type of reader to create
-        :param reference_zoning_reader: the zoning reader related to these demands
-        """
-        if not isinstance(demands_reader_type, DemandsReaderType): raise Exception(
-            "Demands reader type provided is not of DemandsReaderType, unable to instantiate")
-        elif demands_reader_type == DemandsReaderType.PLANIT:
-            return DemandsConverter.__create_planit_demands_reader(reference_zoning_reader)
-        elif demands_reader_type == DemandsReaderType.TNTP:
-            return DemandsConverter.__create_tntp_demands_reader(reference_zoning_reader)
-        else:
-            raise Exception("Unsupported demands reader type provided, unable to instantiate")
-
-    def create_yaml_based_reader(self, demands_reader_type: DemandsReaderType, settings_files: Union[str, List[str]],
-                                 reference_zoning_reader: ZoningReaderWrapper = None) -> DemandsReaderWrapper:
+    def create_reader(self, demands_reader_type: DemandsReaderType, settings_files: Union[str, List[str]],
+                      reference_zoning_reader: ZoningReaderWrapper = None) -> DemandsReaderWrapper:
         """ factory method to create a demands reader compatible with this converter, made from settings files: the
-        PLANit reader
+        PLANit, TNTP and OmniTRANS readers
 
         :param demands_reader_type: the type of reader to create
         :param settings_files: one settings file, or several applied in order, a later file winning
-        :param reference_zoning_reader: the zoning reader related to these demands, as for create_reader
+        :param reference_zoning_reader: the zoning reader related to these demands
         :return the created reader
         """
         if demands_reader_type == DemandsReaderType.PLANIT:
-            return DemandsConverter.__create_planit_demands_reader_from_files(settings_files, reference_zoning_reader)
-        raise ValueError(f"No settings files for the {demands_reader_type} reader yet, it is made with create_reader")
+            return DemandsConverter.__create_planit_demands_reader(settings_files, reference_zoning_reader)
+        if demands_reader_type == DemandsReaderType.TNTP:
+            return DemandsConverter.__create_tntp_demands_reader(settings_files, reference_zoning_reader)
+        if demands_reader_type == DemandsReaderType.OMNITRANS:
+            return DemandsConverter.__create_omnitrans_demands_reader(
+                settings_files, reference_zoning_reader)
+        _refuse_unsupported_type(demands_reader_type)
 
-    def create_yaml_based_writer(self, demands_writer_type: DemandsWriterType,
-                                 settings_files: Union[str, List[str]]) -> DemandsWriterWrapper:
+    def create_writer(self, demands_writer_type: DemandsWriterType,
+                      settings_files: Union[str, List[str]]) -> DemandsWriterWrapper:
         """ factory method to create a demands writer compatible with this converter, made from settings files: the
         PLANit writer, given the zoning the reader read when converting
 
@@ -547,14 +518,14 @@ class DemandsConverter(_ConverterBase):
         :return the created writer
         """
         if demands_writer_type == DemandsWriterType.PLANIT:
-            return DemandsConverter.__create_planit_demands_writer_from_files(settings_files)
-        raise ValueError(f"No settings files for the {demands_writer_type} writer yet, it is made with create_writer")
+            return DemandsConverter.__create_planit_demands_writer(settings_files)
+        _refuse_unsupported_type(demands_writer_type)
 
     def write_default_settings_file(self, reader_or_writer_type: Union[DemandsReaderType, DemandsWriterType],
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
-        create_yaml_based_reader or create_yaml_based_writer: for the PLANit reader and writer. Keys without a default,
-        such as the input source, are written commented out, to fill in
+        create_reader or create_writer: for the PLANit, TNTP and OmniTRANS readers and the PLANit
+        writer. Keys without a default, such as the input source, are written commented out, to fill in
 
         :param reader_or_writer_type: the type of reader or writer whose settings to write
         :param settings_file_path: the settings file to write
@@ -565,25 +536,126 @@ class DemandsConverter(_ConverterBase):
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsReaderSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == DemandsReaderType.TNTP:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.tntp.converter.demands.TntpDemandsReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == DemandsReaderType.OMNITRANS:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.ot.converter.demands.OtDemandsReaderSettings(),
+                settings_file_path, country)
         elif reader_or_writer_type == DemandsWriterType.PLANIT:
             _write_default_writer_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDemandsWriterSettings(),
                 settings_file_path, country)
         else:
-            raise ValueError(f"No settings files for the {reader_or_writer_type} reader or writer yet")
+            _refuse_unsupported_type(reader_or_writer_type)
 
-    def create_writer(self, demands_writer_type: DemandsWriterType) -> DemandsWriterWrapper:
-        """ factory method to create a demands writer compatible with this converter
 
-        :param demands_writer_type: the type of writer to create
+class DiscreteDemandsConverter(_ConverterBase):
+    """ Expose the options to create discrete demands readers and writers of supported types, such as ActivitySim's
+    reader and PLANit's writer, and perform conversion between them. The writer is given the zoning the reader read
+    when converting
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+
+    def _create_java_converter(self, reader_wrapper, writer_wrapper) -> DiscreteDemandsConverterWrapper:
+        """ create java discrete demands converter with reader and writer wrapper provided
+        :param reader_wrapper: reader to use
+        :param writer_wrapper: writer to use
+        :return created java discrete demands converter
+        """
+        return DiscreteDemandsConverterWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.converter.demands.DiscreteDemandsConverterFactory.create(
+                reader_wrapper.java, writer_wrapper.java))
+
+    ##############################################
+    #     DISCRETE DEMANDS READER FACTORY METHODS
+    ##############################################
+
+    @staticmethod
+    def __create_activitysim_discrete_demands_reader(
+            settings_files: Union[str, List[str]], reference_zoning_reader: Optional[ZoningReaderWrapper]) \
+            -> ActivitySimDiscreteDemandsReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.activitysim.converter.demands. \
+            ActivitySimDemandsReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        if reference_zoning_reader is None:
+            java_reader = GatewayUtils.get_package_jvm().org.goplanit.activitysim.converter.demands. \
+                ActivitySimDiscreteDemandsReaderFactory.create(java_settings)
+        else:
+            java_reader = GatewayUtils.get_package_jvm().org.goplanit.activitysim.converter.demands. \
+                ActivitySimDiscreteDemandsReaderFactory.create(java_settings, reference_zoning_reader.java)
+        return ActivitySimDiscreteDemandsReaderWrapper(java_reader)
+
+    ##############################################
+    #     DISCRETE DEMANDS WRITER FACTORY METHODS
+    ##############################################
+
+    @staticmethod
+    def __create_planit_discrete_demands_writer(settings_files: Union[str, List[str]]) \
+            -> PlanitDiscreteDemandsWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDiscreteDemandsWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        java_writer = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDiscreteDemandsWriterFactory.create(java_settings)
+        return PlanitDiscreteDemandsWriterWrapper(java_writer)
+
+    def create_reader(self, discrete_demands_reader_type: DiscreteDemandsReaderType,
+                      settings_files: Union[str, List[str]],
+                      reference_zoning_reader: ZoningReaderWrapper = None) -> DiscreteDemandsReaderWrapper:
+        """ factory method to create a discrete demands reader compatible with this converter, made from settings files:
+        ActivitySim's reader. Given a zoning reader, the reader reads the zoning, and the network it is on, with it, as
+        a demands reader does; without one, it reads those the PLANit reader settings files its files name
+
+        :param discrete_demands_reader_type: the type of reader to create
+        :param settings_files: one settings file, or several applied in order, a later file winning
+        :param reference_zoning_reader: the zoning reader related to these discrete demands, None to read the zoning the
+        files name
+        :return the created reader
+        """
+        if discrete_demands_reader_type == DiscreteDemandsReaderType.ACTIVITYSIM:
+            return DiscreteDemandsConverter.__create_activitysim_discrete_demands_reader(
+                settings_files, reference_zoning_reader)
+        _refuse_unsupported_type(discrete_demands_reader_type)
+
+    def create_writer(self, discrete_demands_writer_type: DiscreteDemandsWriterType,
+                      settings_files: Union[str, List[str]]) -> DiscreteDemandsWriterWrapper:
+        """ factory method to create a discrete demands writer compatible with this converter, made from settings files:
+        the PLANit writer, given the zoning the reader read when converting
+
+        :param discrete_demands_writer_type: the type of writer to create
+        :param settings_files: one settings file, or several applied in order, a later file winning
         :return the created writer
         """
-        if not isinstance(demands_writer_type, DemandsWriterType): raise Exception(
-            "Demands writer type provided is not of DemandsWriterType, unable to instantiate")
-        elif demands_writer_type == DemandsWriterType.PLANIT:
-            return DemandsConverter.__create_planit_demands_writer()
+        if discrete_demands_writer_type == DiscreteDemandsWriterType.PLANIT:
+            return DiscreteDemandsConverter.__create_planit_discrete_demands_writer(settings_files)
+        _refuse_unsupported_type(discrete_demands_writer_type)
+
+    def write_default_settings_file(self,
+                                    reader_or_writer_type: Union[DiscreteDemandsReaderType, DiscreteDemandsWriterType],
+                                    settings_file_path: str, country: Optional[str] = None) -> None:
+        """ write a settings file with every key at its default, with descriptions, to edit and give to
+        create_reader or create_writer: for ActivitySim's reader, the files of its network and
+        zoning reader settings next to it, and the PLANit writer. Keys without a default, such as the input source, are
+        written commented out, to fill in
+
+        :param reader_or_writer_type: the type of reader or writer whose settings to write
+        :param settings_file_path: the settings file to write
+        :param country: written as the key country of a writer's file, the global one when absent; a reader without a
+        country takes none
+        """
+        if reader_or_writer_type == DiscreteDemandsReaderType.ACTIVITYSIM:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.activitysim.converter.demands.
+                ActivitySimDemandsReaderSettings(), settings_file_path, country)
+        elif reader_or_writer_type == DiscreteDemandsWriterType.PLANIT:
+            _write_default_writer_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDiscreteDemandsWriterSettings(),
+                settings_file_path, country)
         else:
-            raise Exception("Unsupported demands writer type provided, unable to instantiate")
+            _refuse_unsupported_type(reader_or_writer_type)
 
 
 class IntermodalConverter(_ConverterBase):
@@ -594,8 +666,7 @@ class IntermodalConverter(_ConverterBase):
     def __init__(self):
         super().__init__()
 
-    @staticmethod
-    def _create_java_converter(reader_wrapper, writer_wrapper) -> IntermodalConverterWrapper:
+    def _create_java_converter(self, reader_wrapper, writer_wrapper) -> IntermodalConverterWrapper:
         """ create java intermodal converter with reader and writer wrapper provided
         :param reader_wrapper: the reader to use
         :param writer_wrapper: the writer to use
@@ -619,143 +690,118 @@ class IntermodalConverter(_ConverterBase):
 
     @staticmethod
     def __create_osm_intermodal_reader(settings_files: Union[str, List[str]]) -> OsmIntermodalReaderWrapper:
-        java_settings = GatewayState.python_2_java_gateway.jvm.org.goplanit.osm.converter.settings. \
-            OsmReaderSettingsFactory.createIntermodalReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayState.python_2_java_gateway.jvm.org.goplanit.osm.converter.intermodal. \
+            OsmIntermodalReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         java_intermodal_reader = GatewayState.python_2_java_gateway.jvm.org.goplanit.osm.converter.intermodal. \
             OsmIntermodalReaderFactory.create(java_settings)
         return OsmIntermodalReaderWrapper(java_intermodal_reader)
 
     @staticmethod
-    def __create_planit_intermodal_reader() -> PlanitIntermodalReaderWrapper:
-        java_intermodal_reader = GatewayState.python_2_java_gateway.jvm.org.goplanit.io.converter.intermodal. \
-            PlanitIntermodalReaderFactory.create()
-        return PlanitIntermodalReaderWrapper(java_intermodal_reader)
-
-    @staticmethod
-    def __create_planit_intermodal_reader_from_files(settings_files: Union[str, List[str]]) \
+    def __create_planit_intermodal_reader(settings_files: Union[str, List[str]]) \
             -> PlanitIntermodalReaderWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlReaderSettingsFactory. \
-            createIntermodalReaderSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.intermodal. \
+            PlanitIntermodalReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitIntermodalReaderWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.intermodal.PlanitIntermodalReaderFactory.create(
                 java_settings))
 
     @staticmethod
-    def __create_gtfs_intermodal_reader(country: Optional[str],
-                                        reference_reader: IntermodalReaderWrapper) -> PlanitIntermodalReaderWrapper:
-        if not reference_reader:
-            raise Exception(
-                "GTFS intermodal reader expects a reference reader to be able to construct network and zoning")
+    def __create_omnitrans_intermodal_reader(settings_files: Union[str, List[str]]) \
+            -> OtIntermodalReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.ot.converter.intermodal. \
+            OtIntermodalReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return OtIntermodalReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.ot.converter.intermodal.OtIntermodalReaderFactory.create(
+                java_settings))
 
-        java_intermodal_reader = GatewayState.python_2_java_gateway.jvm.org.goplanit.gtfs.converter.intermodal. \
-            GtfsIntermodalReaderFactory.create(_country_or_global(country), reference_reader.java)
-        return GtfsIntermodalReaderWrapper(java_intermodal_reader)
+    @staticmethod
+    def __create_gtfs_intermodal_reader(settings_files: Union[str, List[str]],
+                                        reference_reader: IntermodalReaderWrapper) \
+            -> GtfsIntermodalReaderWrapper:
+        if not reference_reader:
+            raise ValueError(
+                "GTFS intermodal reader expects a reference reader to be able to construct network and zoning")
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.gtfs.converter.intermodal. \
+            GtfsIntermodalReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        return GtfsIntermodalReaderWrapper(
+            GatewayUtils.get_package_jvm().org.goplanit.gtfs.converter.intermodal.GtfsIntermodalReaderFactory.create(
+                java_settings, reference_reader.java))
 
     #####################################
     #     WRITER FACTORY METHODS
     #####################################
 
     @staticmethod
-    def __create_matsim_intermodal_writer() -> MatsimIntermodalWriterWrapper:
-        java_network_writer = GatewayState.python_2_java_gateway.jvm.org.goplanit.matsim.converter. \
-            MatsimIntermodalWriterFactory.create()
-        return MatsimIntermodalWriterWrapper(java_network_writer)
-
-    @staticmethod
-    def __create_planit_intermodal_writer() -> PlanitIntermodalWriterWrapper:
-        java_network_writer = GatewayState.python_2_java_gateway.jvm.org.goplanit.io.converter.intermodal. \
-            PlanitIntermodalWriterFactory.create()
-        return PlanitIntermodalWriterWrapper(java_network_writer)
-
-    @staticmethod
-    def __create_planit_intermodal_writer_from_files(settings_files: Union[str, List[str]]) \
+    def __create_planit_intermodal_writer(settings_files: Union[str, List[str]]) \
             -> PlanitIntermodalWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.PlanitXmlWriterSettingsFactory. \
-            createIntermodalWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.intermodal. \
+            PlanitIntermodalWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return PlanitIntermodalWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.io.converter.intermodal.PlanitIntermodalWriterFactory.create(
                 java_settings))
 
     @staticmethod
-    def __create_matsim_intermodal_writer_from_files(settings_files: Union[str, List[str]]) \
+    def __create_matsim_intermodal_writer(settings_files: Union[str, List[str]]) \
             -> MatsimIntermodalWriterWrapper:
-        java_settings = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.MatsimWriterSettingsFactory. \
-            createIntermodalWriterSettingsFromYaml(_to_java_settings_sources(settings_files))
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter. \
+            MatsimIntermodalWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
         return MatsimIntermodalWriterWrapper(
             GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.MatsimIntermodalWriterFactory.create(
                 java_settings))
 
     @staticmethod
-    def __create_geoio_intermodal_writer() -> GeometryIntermodalWriterWrapper:
-        java_network_writer = GatewayState.python_2_java_gateway.jvm.org.goplanit.geoio.converter.intermodal. \
-            GeometryIntermodalWriterFactory.create()
-        return GeometryIntermodalWriterWrapper(java_network_writer)
+    def __create_geoio_intermodal_writer(settings_files: Union[str, List[str]]) \
+            -> GeometryIntermodalWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.intermodal. \
+            GeometryIntermodalWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        java_writer = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.intermodal. \
+            GeometryIntermodalWriterFactory.create(java_settings)
+        return GeometryIntermodalWriterWrapper(java_writer)
 
-    def create_reader(self,
-                      intermodal_reader_type: IntermodalReaderType,
-                      country: Optional[str] = None,
+    def create_reader(self, intermodal_reader_type: IntermodalReaderType,
+                      settings_files: Union[str, List[str]],
                       reference_reader: IntermodalReaderWrapper = None) -> IntermodalReaderWrapper:
-        """ factory method to create an intermodal  reader compatible with this converter, for a reader not made from
-        settings files; the OSM reader is made with create_yaml_based_reader
-
-        :param intermodal_reader_type: the type of reader to create
-        :param country: optional argument specifying the country of the source network.
-        Used by some readers to initialise default settings. If absent, no country specific information is used in
-        initialising defaults
-        :param reference_reader: specifying another intermodal reader that is used to construct network and zoning from
-        a different source than its own (only relevant for GTFS based reader currently)
-        :return the created reader
-        """
-
-        if not isinstance(intermodal_reader_type, IntermodalReaderType): raise Exception(
-            "Reader type provided is not of IntermodalReaderType, unable to instantiate")
-
-        if intermodal_reader_type == IntermodalReaderType.OSM:
-            raise ValueError("An OSM reader is made from settings files, with create_yaml_based_reader")
-        elif intermodal_reader_type == IntermodalReaderType.PLANIT:
-            return IntermodalConverter.__create_planit_intermodal_reader()
-        elif intermodal_reader_type == IntermodalReaderType.GTFS:
-            return IntermodalConverter.__create_gtfs_intermodal_reader(country, reference_reader)
-        else:
-            raise Exception(f"Unsupported intermodal reader type provided {intermodal_reader_type}, "
-                            f"unable to instantiate")
-
-    def create_yaml_based_reader(self, intermodal_reader_type: IntermodalReaderType,
-                                 settings_files: Union[str, List[str]]) -> IntermodalReaderWrapper:
         """ factory method to create an intermodal reader compatible with this converter, made from settings files: the
-        OSM and PLANit readers
+        OSM, PLANit, OmniTRANS and GTFS readers
         :param intermodal_reader_type: the type of reader to create
-        :param settings_files: one settings file, or several applied in order, a later file winning; for OSM the
-        country is the key country of the files
+        :param settings_files: one settings file, or several applied in order, a later file winning; for OSM and GTFS
+        the country is the key country of the files
+        :param reference_reader: for the GTFS reader, the intermodal reader whose network and zoning the stops and
+        services of the feed are read onto, such as an OSM reader
         :return the created reader
         """
         if intermodal_reader_type == IntermodalReaderType.OSM:
             return IntermodalConverter.__create_osm_intermodal_reader(settings_files)
         if intermodal_reader_type == IntermodalReaderType.PLANIT:
-            return IntermodalConverter.__create_planit_intermodal_reader_from_files(settings_files)
-        raise ValueError(
-            f"No settings files for the {intermodal_reader_type} reader yet, it is made with create_reader")
+            return IntermodalConverter.__create_planit_intermodal_reader(settings_files)
+        if intermodal_reader_type == IntermodalReaderType.OMNITRANS:
+            return IntermodalConverter.__create_omnitrans_intermodal_reader(settings_files)
+        if intermodal_reader_type == IntermodalReaderType.GTFS:
+            return IntermodalConverter.__create_gtfs_intermodal_reader(settings_files, reference_reader)
+        _refuse_unsupported_type(intermodal_reader_type)
 
-    def create_yaml_based_writer(self, intermodal_writer_type: IntermodalWriterType,
-                                 settings_files: Union[str, List[str]]) -> IntermodalWriterWrapper:
+    def create_writer(self, intermodal_writer_type: IntermodalWriterType,
+                      settings_files: Union[str, List[str]]) -> IntermodalWriterWrapper:
         """ factory method to create an intermodal writer compatible with this converter, made from settings files: the
-        PLANit and MATSim writers
+        PLANit, MATSim and GeoIO writers
         :param intermodal_writer_type: the type of writer to create
         :param settings_files: one settings file, or several applied in order, a later file winning
         :return the created writer
         """
         if intermodal_writer_type == IntermodalWriterType.PLANIT:
-            return IntermodalConverter.__create_planit_intermodal_writer_from_files(settings_files)
+            return IntermodalConverter.__create_planit_intermodal_writer(settings_files)
         if intermodal_writer_type == IntermodalWriterType.MATSIM:
-            return IntermodalConverter.__create_matsim_intermodal_writer_from_files(settings_files)
-        raise ValueError(
-            f"No settings files for the {intermodal_writer_type} writer yet, it is made with create_writer")
+            return IntermodalConverter.__create_matsim_intermodal_writer(settings_files)
+        if intermodal_writer_type == IntermodalWriterType.GEOIO:
+            return IntermodalConverter.__create_geoio_intermodal_writer(settings_files)
+        _refuse_unsupported_type(intermodal_writer_type)
 
     def write_default_settings_file(self, reader_or_writer_type: Union[IntermodalReaderType, IntermodalWriterType],
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
-        create_yaml_based_reader or create_yaml_based_writer: for the OSM and PLANit readers and the PLANit and MATSim
-        writers. Keys without a default, such as the input source, are written commented out, to fill in
+        create_reader or create_writer: for the OSM, PLANit, OmniTRANS and GTFS readers and the
+        PLANit, MATSim and GeoIO writers. Keys without a default, such as the input source, are written commented out,
+        to fill in
         :param reader_or_writer_type: the type of reader or writer whose settings to write
         :param settings_file_path: the settings file to write
         :param country: whose defaults to write, written as the key country of the file, the global ones when absent;
@@ -763,11 +809,19 @@ class IntermodalConverter(_ConverterBase):
         """
         if reader_or_writer_type == IntermodalReaderType.OSM:
             _write_default_settings_file(
-                GatewayUtils.get_package_jvm().org.goplanit.osm.converter.settings.OsmReaderSettingsFactory.
-                createIntermodalReaderSettings(_country_or_global(country)), settings_file_path)
+                GatewayUtils.get_package_jvm().org.goplanit.osm.converter.intermodal.
+                OsmIntermodalReaderSettings(_country_or_global(country)), settings_file_path)
+        elif reader_or_writer_type == IntermodalReaderType.GTFS:
+            _write_default_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.gtfs.converter.intermodal.GtfsIntermodalReaderSettings(
+                    _country_or_global(country)), settings_file_path)
         elif reader_or_writer_type == IntermodalReaderType.PLANIT:
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.intermodal.PlanitIntermodalReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == IntermodalReaderType.OMNITRANS:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.ot.converter.intermodal.OtIntermodalReaderSettings(),
                 settings_file_path, country)
         elif reader_or_writer_type == IntermodalWriterType.PLANIT:
             _write_default_writer_settings_file(
@@ -777,25 +831,12 @@ class IntermodalConverter(_ConverterBase):
             _write_default_writer_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.MatsimIntermodalWriterSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == IntermodalWriterType.GEOIO:
+            _write_default_writer_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.intermodal.
+                GeometryIntermodalWriterSettings(), settings_file_path, country)
         else:
-            raise ValueError(f"No settings files for the {reader_or_writer_type} reader or writer yet")
-
-    def create_writer(self, intermodal_writer_type: IntermodalWriterType) -> IntermodalWriterWrapper:
-        """ factory method to create an intermodal writer compatible with this converter
-        :param intermodal_writer_type: the type of writer to create
-        """
-
-        if not isinstance(intermodal_writer_type, IntermodalWriterType): raise Exception(
-            "writer type provided is not of IntermodalWriterType, unable to instantiate")
-
-        if intermodal_writer_type == IntermodalWriterType.MATSIM:
-            return IntermodalConverter.__create_matsim_intermodal_writer()
-        elif intermodal_writer_type == IntermodalWriterType.PLANIT:
-            return IntermodalConverter.__create_planit_intermodal_writer()
-        elif intermodal_writer_type == IntermodalWriterType.SHAPE:
-            return IntermodalConverter.__create_geoio_intermodal_writer()
-        else:
-            raise Exception("Unsupported intermodal writer type provided, unable to instantiate")
+            _refuse_unsupported_type(reader_or_writer_type)
 
 
 class ConverterFactory:
@@ -830,11 +871,18 @@ class ConverterFactory:
         return IntermodalConverter()
 
     @staticmethod
-    def __create_demands_converter() -> IntermodalConverter:
+    def __create_demands_converter() -> DemandsConverter:
         """ Factory method to create a demands converter proxy that allows the user to create readers and writers
         and exposes a convert method that performs the actual conversion
         """
         return DemandsConverter()
+
+    @staticmethod
+    def __create_discrete_demands_converter() -> DiscreteDemandsConverter:
+        """ Factory method to create a discrete demands converter proxy that allows the user to create readers and
+        writers and exposes a convert method that performs the actual conversion
+        """
+        return DiscreteDemandsConverter()
 
     def create(self, converter_type: ConverterType) -> _ConverterBase:
         """ factory method to create a converter of a given type
@@ -851,12 +899,14 @@ class ConverterFactory:
                                                                           "ConverterType, unable to instantiate")
 
         if converter_type == ConverterType.NETWORK:
-            return self.__create_network_converter()
+            return ConverterFactory.__create_network_converter()
         elif converter_type == ConverterType.ZONING:
-            return self.__create_zoning_converter()
+            return ConverterFactory.__create_zoning_converter()
         elif converter_type == ConverterType.DEMANDS:
-            return self.__create_demands_converter()
+            return ConverterFactory.__create_demands_converter()
+        elif converter_type == ConverterType.DISCRETE_DEMANDS:
+            return ConverterFactory.__create_discrete_demands_converter()
         elif converter_type == ConverterType.INTERMODAL:
-            return self.__create_intermodal_converter()
+            return ConverterFactory.__create_intermodal_converter()
         else:
             raise Exception(f"Invalid converter type {converter_type} provided, no converter could be created")

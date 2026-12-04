@@ -1,0 +1,7 @@
+planitOmniTransReaderSettings: 1
+inputSource: ../../../testdata/converter/omnitrans/input/grid/grid_10_10.txt
+network:
+  sourceCrs: EPSG:404000
+  otTime: 1
+  modeMappings: {1: CAR}
+  parseStaticLinkAttributes: false

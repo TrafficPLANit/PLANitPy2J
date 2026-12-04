@@ -19,6 +19,39 @@ reference documentation, and more, please visit [www.goPLANit.org](http://www.go
 If you want to use PLANit-Python as a user, please refer to the online documentation. 
 This readme is intended solely for developers.
 
+# Settings Files
+
+Readers and writers are made from YAML settings files, the same files Java reads. Each Java converter's README shows a
+minimal file. The format is explained in the
+[PLANitUtils technical readme](https://github.com/TrafficPLANit/PLANitUtils/blob/develop/technical_readme.md).
+
+```python
+from planit import *
+
+planit = Planit()
+network_converter = planit.converter_factory.create(ConverterType.NETWORK)
+
+# every key with its description and default, a starting point for a file of your own
+network_converter.write_default_settings_file(NetworkReaderType.TNTP, "tntp_network_reader.yaml")
+
+# once the file is filled in
+reader = network_converter.create_reader(NetworkReaderType.TNTP, "tntp_network_reader.yaml")
+writer = network_converter.create_writer(NetworkWriterType.PLANIT, "planit_network_writer.yaml")
+network_converter.convert(reader, writer)
+```
+
+`create_reader` and `create_writer` also take a list of files, applied in order, so a later file changes what an
+earlier one set. A zoning, demands or GTFS reader also takes the reader whose network or zoning it reads onto.
+`write_default_settings_file` takes an optional `country`, whose defaults it writes.
+
+| Converter | Readers | Writers |
+|---|---|---|
+| `NETWORK` | OSM, PLANit, TNTP, OmniTRANS | PLANit, MATSim, GeoIO |
+| `ZONING` | PLANit, TNTP, OmniTRANS | PLANit, GeoIO |
+| `DEMANDS` | PLANit, TNTP, OmniTRANS | PLANit |
+| `DISCRETE_DEMANDS` | ActivitySim | PLANit |
+| `INTERMODAL` | OSM, PLANit, OmniTRANS, GTFS | PLANit, MATSim, GeoIO |
+
 # Dependency on Java Projects
 
 There is a directory "share" which holds JAR files for the Java projects this repository relies on.  
@@ -137,7 +170,8 @@ public Enum createEnum(String enumCanonicalName, String EnumEntryName) throws Cl
 
 ## Preparation
 
-How to install Py4j as a module on your Python installation is discussed in detail on <https://www.py4j.org/install.html>
+How to install Py4j as a module on your Python installation is discussed in detail on
+<https://www.py4j.org/install.html>
 
 How to install Python can be found on <https://www.python.org/downloads/>. We are currently using Python version 3.7, 
 but the code has been tested on Python 3.6.
@@ -174,7 +208,8 @@ To run `test_suite_XXXX.py` from Eclipse using PyDev, right-click it and select 
 To run from the command prompt, navigate to the directory where it is stored (<path_of_project>/src/tests) and enter 
 "python test_suite.py".
 
-Some tests in test_suite.py use XML input files and CSV comparison files in  sub-directories of the directory "testcases".  
+Some tests in test_suite.py use XML input files and CSV comparison files in  sub-directories of the directory
+"testcases".  
 A subset of test cases are equivalent to the Java test cases. Whereas the Java unit tests are intended to verify that 
 the model results are correct for a variety of inputs, the Python unit tests exists to verify that the Python interface 
 sends the correct values and/or calls to the Java side.

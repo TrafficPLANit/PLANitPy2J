@@ -1,0 +1,5 @@
+# The MATSim writer settings of the tests converting the Sydney CBD OSM extract next to this file, writing into the
+# MATSim output folder
+planitMatsimWriterSettings: 1
+outputDirectory: ../output/matsim
+country: Australia

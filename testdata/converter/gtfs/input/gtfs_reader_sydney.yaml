@@ -1,0 +1,10 @@
+# The GTFS reader settings of the greater Sydney feed next to this file: the services of Thursday departing from 6:00
+# to 9:59:59, the diagnostics written next to the PLANit files the tests write
+planitGtfsReaderSettings: 1
+inputSource: greatersydneygtfsstaticnoshapes.zip
+country: Australia
+diagnosticsOutputDirectory: ../output/planit/gtfs_diagnostics
+intermodal:
+  services:
+    dayOfWeek: THURSDAY
+    timePeriodFilters: {"06:00": "09:59:59"}

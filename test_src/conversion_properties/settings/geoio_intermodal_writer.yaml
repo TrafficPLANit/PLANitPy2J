@@ -1,0 +1,6 @@
+planitGeoIoWriterSettings: 1
+intermodal:
+  network: geoio_writer_output.yaml
+  zoning: geoio_writer_output.yaml
+  serviceNetwork: geoio_writer_output.yaml
+  routedServices: geoio_writer_output.yaml

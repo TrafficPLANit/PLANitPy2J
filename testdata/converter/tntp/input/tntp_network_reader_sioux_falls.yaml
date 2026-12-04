@@ -1,0 +1,10 @@
+# The TNTP network reader settings of the Sioux Falls network in the folder next to this file, its network file in
+# TNTP's standard columns
+planitTntpReaderSettings: 1
+inputSource: SiouxFalls/SiouxFalls_net.tntp
+network:
+  nodeCoordinateFile: SiouxFalls/SiouxFalls_node.tntp
+  speedUnits: MILES_H
+  lengthUnits: MILES
+  freeFlowTravelTimeUnits: MINUTE
+  defaultMaximumSpeed: 25

@@ -9,26 +9,10 @@ class ConverterType(Enum):
     NETWORK = "NetworkConverter"
     ZONING = "ZoningConverter"
     DEMANDS = "DemandsConverter"
+    DISCRETE_DEMANDS = "DiscreteDemandsConverter"
     INTERMODAL = "IntermodalConverter"
     SERVICE_NETWORK = "ServiceNetworkConverter"
     ROUTED_SERVICES = "RoutedServicesConverter"
-
-
-class DayOfWeek(Enum):
-    MONDAY = "MONDAY"
-    TUESDAY = "TUESDAY"
-    WEDNESDAY = "WEDNESDAY"
-    THURSDAY = "THURSDAY"
-    FRIDAY = "FRIDAY"
-    SATURDAY = "SATURDAY"
-    SUNDAY = "SUNDAY"
-
-    def java_class_name(self) -> str:
-        return "java.time.DayOfWeek"
-
-    @staticmethod
-    def from_java(java_enum) -> Enum:
-        return DayOfWeek[java_enum.name()] if java_enum is not None else None
 
 
 class DemandsReaderType(Enum):
@@ -36,11 +20,25 @@ class DemandsReaderType(Enum):
     """
     PLANIT = "PlanitDemandsReader"
     TNTP = "TntpDemandsReader"
+    OMNITRANS = "OtDemandsReader"
 
 class DemandsWriterType(Enum):
     """ Enum for the different Demands writers that are supported
     """
     PLANIT = "PlanitDemandsWriter"
+
+
+class DiscreteDemandsReaderType(Enum):
+    """ Enum for the different discrete demands readers that are supported, reading households, persons, tours and
+    trips
+    """
+    ACTIVITYSIM = "ActivitySimDiscreteDemandsReader"
+
+
+class DiscreteDemandsWriterType(Enum):
+    """ Enum for the different discrete demands writers that are supported
+    """
+    PLANIT = "PlanitDiscreteDemandsWriter"
 
 
 class GapFunction(Enum):
@@ -69,6 +67,7 @@ class IntermodalReaderType(Enum):
     OSM = "OsmIntermodalReader"
     GTFS = "GtfsIntermodalReader"
     PLANIT = "PlanitIntermodalReader"
+    OMNITRANS = "OtIntermodalReader"
 
 
 class IntermodalWriterType(Enum):
@@ -76,27 +75,14 @@ class IntermodalWriterType(Enum):
     """
     MATSIM = "MatsimIntermodalWriter"
     PLANIT = "PlanitIntermodalWriter"
+    GEOIO = "GeometryIntermodalWriter"
+    # an alias of GEOIO: the format, GeoPackage or shape files, is a setting of the GeoIO writer
     SHAPE = "GeometryIntermodalWriter"
 
 
-class LengthUnits(Enum):
-    """ Enum for the different length units (currently only used for TNTP configuration)
-    """
-    KM = "KM"
-    M = "M"
-    MILES = "MILES"
-    FEET = "FEET"
-
-    def java_class_name(self) -> str:
-        return "org.goplanit.tntp.enums.LengthUnits"
-
-    @staticmethod
-    def from_java(java_enum) -> Enum:
-        return LengthUnits[java_enum.name()] if java_enum is not None else None
-
-
 class Network(Enum):
-    """ Enum for the different virtual costs the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different virtual costs the user can choose, they map to the Java equivalent class name for easy
+    mapping
     """
     MACROSCOPIC = "org.goplanit.network.physical.macroscopic.MacroscopicNetwork"
     PHYSICAL = "org.goplanit.network.physical.PhysicalNetwork"
@@ -109,26 +95,32 @@ class NetworkReaderType(Enum):
     OSM = "OsmNetworkReader"
     PLANIT = "PlanitNetworkReader"
     TNTP = "TntpNetworkReader"
+    OMNITRANS = "OtNetworkReader"
 
 
 class NetworkWriterType(Enum):
     """ Enum for the different network writers that exist compatible with a network converter
     """
     MATSIM = "MatsimNetworkWriter"
+    GEOIO = "GeometryNetworkWriter"
+    # an alias of GEOIO: the format, GeoPackage or shape files, is a setting of the GeoIO writer
     SHAPE = "GeometryNetworkWriter"
     PLANIT = "PlanitNetworkWriter"
 
 
-class OdSkimSubOutputType(Enum):
+class SkimSubOutputType(Enum):
     NONE = "NONE"
+    TRAVEL_TIME = "TRAVEL_TIME"
+    DISTANCE = "DISTANCE"
     COST = "COST"
 
     def java_class_name(self) -> str:
-        return "org.goplanit.output.enums.OdSkimSubOutputType"
+        return "org.goplanit.output.enums.SkimSubOutputType"
 
 
 class OutputFormatter(Enum):
-    """ Enum for the different output formatters the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different output formatters the user can choose, they map to the Java equivalent class name for
+    easy mapping
         Only the output formatters available in the PLANitIO project have been defined here
     """
 
@@ -217,7 +209,8 @@ class PathIdType(Enum):
 
 
 class PhysicalCost(Enum):
-    """ Enum for the different physical costs the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different physical costs the user can choose, they map to the Java equivalent class name for easy
+    mapping
     """
     BPR = "org.goplanit.cost.physical.BprLinkTravelTimeCost"
     FREEFLOW = "org.goplanit.cost.physical.FreeFlowLinkTravelTimeCost"
@@ -264,69 +257,15 @@ class ServiceNetworkReaderType(Enum):
 
 
 class Smoothing(Enum):
-    """ Enum for the different smoothing options the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different smoothing options the user can choose, they map to the Java equivalent class name for
+    easy mapping
     """
     MSA = "org.goplanit.sdinteraction.smoothing.MSASmoothing"
 
 
-class SpeedUnits(Enum):
-    """ Enum for the different speed units (currently only used for TNTP configuration)
-    """
-    KM_H = "KM_H"
-    M_SEC = "M_SEC"
-    MILES_H = "MILES_H"
-    FEET_MIN = "FEET_MIN"
-
-    def java_class_name(self) -> str:
-        return "org.goplanit.tntp.enums.SpeedUnits"
-
-    @staticmethod
-    def from_java(java_enum) -> Enum:
-        return SpeedUnits[java_enum.name()] if java_enum is not None else None
-
-
-class TimeUnits(Enum):
-    """ Enum for the different time units (currently only used for TNTP configuration)
-    """
-    HOURS = "HOURS"
-    MINUTES = "MINUTES"
-    SECONDS = "SECONDS"
-
-    def java_class_name(self) -> str:
-        return "org.goplanit.tntp.enums.TimeUnits"
-
-    @staticmethod
-    def from_java(java_enum) -> Enum:
-        return TimeUnits[java_enum.name()] if java_enum is not None else None
-
-
-class TntpFileColumnType(Enum):
-    """ Enum for the different TNTP reader file columns the user may indicate are present, they map to the
-    Java equivalent class NetworkFileColumnType for easy mapping
-    """
-    UPSTREAM_NODE_ID = "UPSTREAM_NODE_ID"
-    DOWNSTREAM_NODE_ID = "DOWNSTREAM_NODE_ID"
-    CAPACITY_PER_LANE = "CAPACITY_PER_LANE"
-    LENGTH = "LENGTH"
-    MAXIMUM_SPEED = "MAXIMUM_SPEED"
-    LINK_TYPE = "LINK_TYPE"
-    B = "B"
-    POWER = "POWER"
-    TOLL = "TOLL"
-    FREE_FLOW_TRAVEL_TIME = "FREE_FLOW_TRAVEL_TIME"
-    CRITICAL_SPEED = "CRITICAL_SPEED"
-    NUMBER_OF_LANES = "NUMBER_OF_LANES"
-
-    def java_class_name(self) -> str:
-        return "org.goplanit.tntp.enums.NetworkFileColumnType"
-
-    @staticmethod
-    def from_java(java_enum) -> Enum:
-        return TntpFileColumnType[java_enum.name()] if java_enum is not None else None
-
-
 class TrafficAssignment(Enum):
-    """ Enum for the different assignment the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different assignment the user can choose, they map to the Java equivalent class name for easy
+    mapping
     """
     TRADITIONAL_STATIC = "org.goplanit.assignment.traditionalstatic.TraditionalStaticAssignment"
     SLTM = "org.goplanit.assignment.ltm.sltm.StaticLtm"
@@ -349,7 +288,8 @@ class UnitType(Enum):
 
 
 class VirtualCost(Enum):
-    """ Enum for the different virtual costs the user can choose, they map to the Java equivalent class name for easy mapping
+    """ Enum for the different virtual costs the user can choose, they map to the Java equivalent class name for easy
+    mapping
     """
     FIXED = "org.goplanit.cost.virtual.FixedConnectoidTravelTimeCost"
     SPEED = "org.goplanit.cost.virtual.SpeedConnectiodTravelTimeCost"
@@ -360,10 +300,13 @@ class ZoningReaderType(Enum):
     """
     PLANIT = "PlanitZoningReader"
     TNTP = "TntpZoningReader"
+    OMNITRANS = "OtZoningReader"
 
 
 class ZoningWriterType(Enum):
     """ Enum for the different (standalone) zoning writers that exist compatible with a zoning converter
     """
     PLANIT = "PlanitZoningWriter"
+    GEOIO = "GeometryZoningWriter"
+    # an alias of GEOIO: the format, GeoPackage or shape files, is a setting of the GeoIO writer
     SHAPE = "GeometryZoningWriter"

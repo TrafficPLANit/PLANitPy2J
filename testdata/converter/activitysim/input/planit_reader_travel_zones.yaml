@@ -1,0 +1,4 @@
+# The PLANit reader settings of the Sydney travel zones next to this file: an empty network and the 3,378 travel zones
+# coded below 7000, by XML id, without their polygons
+planitIoReaderSettings: 1
+inputSource: travel_zones

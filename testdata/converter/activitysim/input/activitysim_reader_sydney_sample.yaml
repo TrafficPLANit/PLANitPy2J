@@ -1,0 +1,19 @@
+# The ActivitySim reader settings of ActivitySim's Sydney sample next to this file, as the Sydney GMA reads its
+# outputs: its zones mapped to the travel zones by the sample's land use file, read onto the PLANit travel zones of
+# planit_reader_travel_zones.yaml
+planitActivitySimReaderSettings: 1
+inputSource: sydney_sample
+demands:
+  network: planit_reader_travel_zones.yaml
+  zoning: planit_reader_travel_zones.yaml
+  idMapperType: XML
+  modeMappings: {BIKE: BICYCLE, HOV2: CAR_HIGH_OCCUPANCY, HOV3: CAR_HIGH_OCCUPANCY, KNR_TRN: TRAIN, PNR_TRN: TRAIN,
+    SCHOOLBUS: BUS, SOV: CAR, TAXI_TNC_SHARED: RIDE_SHARE, TAXI_TNC_SINGLE: TAXI, WALK: PEDESTRIAN, WALK_BO: BUS,
+    WALK_WET_TRAIN: TRAIN}
+  sharedRideOccupancies: {HOV2: 2.0, HOV3: 3.5}
+  minimumDrivingAge: 17
+  timePeriod:
+    startTimeSinceMidnight: {value: 3, unit: HOUR}
+  zoneMapping:
+    file: sydney_sample/final_land_use.parquet
+    planitZoneColumn: TZ_ID

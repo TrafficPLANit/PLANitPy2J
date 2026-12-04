@@ -1,0 +1,6 @@
+# The OSM intermodal reader settings of the Sydney CBD extract: osm_settings_sydney_cbd.yaml for both readers
+planitOsmConverterSettings: 1
+country: Australia
+intermodal:
+  network: osm_settings_sydney_cbd.yaml
+  publicTransport: osm_settings_sydney_cbd.yaml

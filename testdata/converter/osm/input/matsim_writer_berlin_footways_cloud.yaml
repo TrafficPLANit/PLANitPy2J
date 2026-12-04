@@ -1,0 +1,5 @@
+# The MATSim writer settings of the test converting the footways of Berlin read from the OSM servers, writing into
+# the cloud folder of the MATSim output folder
+planitMatsimWriterSettings: 1
+outputDirectory: ../output/matsim/cloud
+country: Germany

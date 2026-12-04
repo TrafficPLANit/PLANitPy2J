@@ -1,0 +1,9 @@
+planitTntpReaderSettings: 1
+inputSource: ../../../testdata/converter/tntp/input/Chicago/ChicagoSketch_net.tntp
+network:
+  nodeCoordinateFile: ../../../testdata/converter/tntp/input/Chicago/ChicagoSketch_node.tntp
+  sourceCrs: EPSG:26971
+  speedUnits: MILES_H
+  lengthUnits: MILES
+  freeFlowTravelTimeUnits: MINUTE
+  defaultMaximumSpeed: 25

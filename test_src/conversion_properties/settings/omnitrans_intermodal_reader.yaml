@@ -1,0 +1,4 @@
+planitOmniTransReaderSettings: 1
+intermodal:
+  network: omnitrans_network_reader.yaml
+  zoning: omnitrans_zoning_reader.yaml

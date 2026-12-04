@@ -1,0 +1,3 @@
+# The OSM file the OSM settings files of the tests read, named first for both readers
+planitOsmConverterSettings: 1
+inputSource: ../../../testdata/converter/osm/input/sydneycbd_2023.osm.pbf

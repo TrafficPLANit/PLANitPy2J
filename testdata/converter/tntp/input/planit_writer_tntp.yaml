@@ -1,0 +1,5 @@
+# The PLANit writer settings of the tests converting the TNTP networks, zonings and demands in the folders next to
+# this file, writing into the PLANit output folder
+planitIoWriterSettings: 1
+outputDirectory: ../output/planit
+country: Australia

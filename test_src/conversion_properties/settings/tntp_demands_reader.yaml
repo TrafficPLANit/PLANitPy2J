@@ -1,0 +1,6 @@
+planitTntpReaderSettings: 1
+inputSource: ../../../testdata/converter/tntp/input/Chicago/ChicagoSketch_trips.tntp
+demands:
+  timePeriod:
+    duration: {value: 1, unit: HOUR}
+    startTimeSinceMidnight: {value: 8, unit: HOUR}

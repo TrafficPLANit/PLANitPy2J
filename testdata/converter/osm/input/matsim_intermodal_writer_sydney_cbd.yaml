@@ -1,0 +1,10 @@
+# The MATSim intermodal writer settings of the test converting the network and zoning of the Sydney CBD OSM extract
+# next to this file: each part as the MATSim writer settings of that test, the zoning also writing the files of the
+# matrix based public transport router
+planitMatsimWriterSettings: 1
+intermodal:
+  network: matsim_writer_sydney_cbd.yaml
+  zoning:
+    - matsim_writer_sydney_cbd.yaml
+    - generateMatrixBasedPtRouterFiles: true
+  ptServices: matsim_writer_sydney_cbd.yaml

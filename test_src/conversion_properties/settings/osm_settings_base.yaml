@@ -1,8 +1,5 @@
 planitOsmConverterSettings: 1
 country: Australia
-inputSource: ../../../testdata/converter/osm/input/sydneycbd_2023.osm.pbf
-network:
-  highway:
-    types: [primary, secondary]
-publicTransport:
-  stopToWaitingAreaSearchRadiusMeters: 30
+intermodal:
+  network: [osm_settings_input.yaml, {highway: {types: [primary, secondary]}}]
+  publicTransport: [osm_settings_input.yaml, {stopToWaitingAreaSearchRadiusMeters: 30}]

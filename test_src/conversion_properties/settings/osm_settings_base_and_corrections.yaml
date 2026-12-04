@@ -1,10 +1,9 @@
 planitOsmConverterSettings: 1
 country: Australia
-inputSource: ../../../testdata/converter/osm/input/sydneycbd_2023.osm.pbf
-network:
-  highway:
-    types: [primary, secondary]
-  osmWayLaneOverrides:
-    501: {lanesBackward: 1, lanesForward: 2}
-publicTransport:
-  stopToWaitingAreaSearchRadiusMeters: 40
+intermodal:
+  network:
+    - osm_settings_input.yaml
+    - highway: {types: [primary, secondary]}
+      osmWayLaneOverrides:
+        501: {lanesBackward: 1, lanesForward: 2}
+  publicTransport: [osm_settings_input.yaml, {stopToWaitingAreaSearchRadiusMeters: 40}]

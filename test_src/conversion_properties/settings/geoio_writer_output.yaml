@@ -1,0 +1,3 @@
+planitGeoIoWriterSettings: 1
+outputDirectory: ../../../testdata/converter/planit/output/geoio
+country: Australia

@@ -1,0 +1,5 @@
+# The PLANit writer settings of the test converting the greater Sydney feed next to this file onto the Sydney CBD OSM
+# extract, writing into the PLANit output folder
+planitIoWriterSettings: 1
+outputDirectory: ../output/planit
+country: Australia
