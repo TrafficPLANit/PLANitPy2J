@@ -4,7 +4,7 @@ planitTntpReaderSettings: 1
 inputSource: SiouxFalls/SiouxFalls_net.tntp
 network:
   nodeCoordinateFile: SiouxFalls/SiouxFalls_node.tntp
-  speedUnits: MILES_H
-  lengthUnits: MILES
+  speedUnits: {distance: MILE, time: HOUR}
+  lengthUnits: MILE
   freeFlowTravelTimeUnits: MINUTE
   defaultMaximumSpeed: 25
