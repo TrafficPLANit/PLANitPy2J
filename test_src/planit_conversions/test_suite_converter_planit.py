@@ -102,12 +102,10 @@ class TestSuiteConverterPlanit(PlanitTestCase):
         planit_writer = intermodal_converter.create_writer(
             IntermodalWriterType.PLANIT, PLANIT_INTERMODAL_WRITER_SETTINGS_FILE_PATH)
 
-        # the same writer converts twice without problems; a reader reads once, filling the network it was made with,
-        # so the second conversion takes a new one
+        # the same reader and writer convert twice without problems: a reader made by the factory creates new
+        # entities for each read, rather than populating those of the previous read
         intermodal_converter.convert(planit_reader, planit_writer)
-        services_reader = intermodal_converter.create_reader(
-            IntermodalReaderType.PLANIT, PLANIT_INTERMODAL_READER_SETTINGS_FILE_PATH)
-        intermodal_converter.convert_with_services(services_reader, planit_writer)
+        intermodal_converter.convert_with_services(planit_reader, planit_writer)
         java_settings = planit_writer.java.getSettings()
         assert written_since([java_settings.getNetworkSettings(), java_settings.getZoningSettings(),
                               java_settings.getServiceNetworkSettings(), java_settings.getRoutedServicesSettings()],
