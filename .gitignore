@@ -13,5 +13,7 @@
 /test_src/**/__pycache__
 /test_src/__pycache__
 /.idea
-# link output the assignment and website example tests write into the folder they run in
-/test_src/**/Link_RunId_*
+# output the tests write, into the folder they run in or the repository root, compared with checked-in references
+/test_src/**/*_RunId_*
+/*_RunId_*
+/testcases/
