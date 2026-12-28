@@ -20,6 +20,8 @@ PLANIT_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_writer_ou
 PLANIT_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_intermodal_writer.yaml")
 MATSIM_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsim_intermodal_writer.yaml")
 GEOIO_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "geoio_intermodal_writer.yaml")
+PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_reader_discrete_demands.yaml")
+MATSIM_DISCRETE_DEMANDS_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsim_discrete_demands_writer.yaml")
 
 
 def written_since(java_writer_settings: List[JavaObject], start_time: float) -> bool:
@@ -123,6 +125,33 @@ class TestSuiteConverterPlanit(PlanitTestCase):
         # perform conversion
         network_converter.convert(planit_reader, planit_writer)
         assert written_since([planit_writer.java.getSettings()], start_time)
+
+    def test_discrete_demands_converter_planit2matsim(self) -> None:
+        start_time = time.time()
+        # a small network of one layer, five zones and the discrete demands on them, read by the PLANit readers made
+        # from one settings file naming their folder
+        planit_net_reader = self.converter(ConverterType.NETWORK).create_reader(
+            NetworkReaderType.PLANIT, PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH)
+        planit_zon_reader = self.converter(ConverterType.ZONING).create_reader(
+            ZoningReaderType.PLANIT, PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH, planit_net_reader)
+
+        # discrete demands converter
+        converter = self.converter(ConverterType.DISCRETE_DEMANDS)
+        planit_reader = converter.create_reader(
+            DiscreteDemandsReaderType.PLANIT, PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH, planit_zon_reader)
+
+        # MATSim writer made before anything is read; the converter gives it the network and zoning the reader read
+        matsim_writer = converter.create_writer(
+            DiscreteDemandsWriterType.MATSIM, MATSIM_DISCRETE_DEMANDS_WRITER_SETTINGS_FILE_PATH)
+
+        # perform conversion
+        converter.convert(planit_reader, matsim_writer)
+
+        # the plans are written to the file the settings name, not gzipped as they ask
+        java_settings = matsim_writer.java.getSettings()
+        written_file = os.path.join(java_settings.getOutputDirectory(), java_settings.getFileName() + ".xml")
+        assert os.path.getmtime(written_file) >= start_time, written_file
+        assert matsim_writer.java.getWriterStats().getPersonsWritten() == 4
 
 
 if __name__ == '__main__':

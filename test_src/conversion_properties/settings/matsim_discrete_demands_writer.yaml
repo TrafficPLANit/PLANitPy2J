@@ -1,0 +1,8 @@
+planitMatsimWriterSettings: 1
+outputDirectory: ../../../testdata/converter/planit_discrete_demands/output/matsim
+country: Australia
+writeAsGZip: false
+discreteDemands:
+  # each activity on the centroid of its zone, as the network of the test holds a single link only
+  locationGeneratorType: ZONE_CENTROID
+  modeMappings: {CAR: car, BUS: pt, TRAIN: pt, PEDESTRIAN: walk}

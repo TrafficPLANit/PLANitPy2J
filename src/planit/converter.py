@@ -16,6 +16,7 @@ from planit import IntermodalReaderType
 from planit import IntermodalReaderWrapper
 from planit import IntermodalWriterType
 from planit import IntermodalWriterWrapper
+from planit import MatsimDiscreteDemandsWriterWrapper
 from planit import MatsimIntermodalWriterWrapper
 from planit import MatsimNetworkWriterWrapper
 from planit import NetworkReaderType
@@ -39,6 +40,7 @@ from planit import DiscreteDemandsConverterWrapper
 from planit import DiscreteDemandsReaderWrapper
 from planit import DiscreteDemandsWriterWrapper
 from planit import ActivitySimDiscreteDemandsReaderWrapper
+from planit import PlanitDiscreteDemandsReaderWrapper
 from planit import PlanitDiscreteDemandsWriterWrapper
 
 
@@ -554,8 +556,8 @@ class DemandsConverter(_ConverterBase):
 
 class DiscreteDemandsConverter(_ConverterBase):
     """ Expose the options to create discrete demands readers and writers of supported types, such as ActivitySim's
-    reader and PLANit's writer, and perform conversion between them. The writer is given the zoning the reader read
-    when converting
+    reader and PLANit's and MATSim's writers, and perform conversion between them. The writer is given the zoning the
+    reader read, and the network it is on, when converting
     """
 
     def __init__(self) -> None:
@@ -589,6 +591,19 @@ class DiscreteDemandsConverter(_ConverterBase):
                 ActivitySimDiscreteDemandsReaderFactory.create(java_settings, reference_zoning_reader.java)
         return ActivitySimDiscreteDemandsReaderWrapper(java_reader)
 
+    @staticmethod
+    def __create_planit_discrete_demands_reader(
+            settings_files: Union[str, List[str]], reference_zoning_reader: Optional[ZoningReaderWrapper]) \
+            -> PlanitDiscreteDemandsReaderWrapper:
+        if reference_zoning_reader is None:
+            raise ValueError("The PLANit discrete demands reader needs the PLANit zoning reader of the zoning the "
+                             "demands are read onto")
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDiscreteDemandsReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        java_reader = GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands. \
+            PlanitDiscreteDemandsReaderFactory.create(java_settings, reference_zoning_reader.java)
+        return PlanitDiscreteDemandsReaderWrapper(java_reader)
+
     ##############################################
     #     DISCRETE DEMANDS WRITER FACTORY METHODS
     ##############################################
@@ -602,28 +617,42 @@ class DiscreteDemandsConverter(_ConverterBase):
             PlanitDiscreteDemandsWriterFactory.create(java_settings)
         return PlanitDiscreteDemandsWriterWrapper(java_writer)
 
+    @staticmethod
+    def __create_matsim_discrete_demands_writer(settings_files: Union[str, List[str]]) \
+            -> MatsimDiscreteDemandsWriterWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.demand. \
+            MatsimDiscreteDemandsWriterSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        java_writer = GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.demand. \
+            MatsimDiscreteDemandsWriterFactory.create(java_settings)
+        return MatsimDiscreteDemandsWriterWrapper(java_writer)
+
     def create_reader(self, discrete_demands_reader_type: DiscreteDemandsReaderType,
                       settings_files: Union[str, List[str]],
                       reference_zoning_reader: ZoningReaderWrapper = None) -> DiscreteDemandsReaderWrapper:
         """ factory method to create a discrete demands reader compatible with this converter, made from settings files:
-        ActivitySim's reader. Given a zoning reader, the reader reads the zoning, and the network it is on, with it, as
-        a demands reader does; without one, it reads those the PLANit reader settings files its files name
+        ActivitySim's reader or the PLANit reader. Given a zoning reader, the reader reads the zoning, and the network
+        it is on, with it, as a demands reader does; without one, ActivitySim's reader reads those the PLANit reader
+        settings files its files name. The PLANit reader always needs a PLANit zoning reader
 
         :param discrete_demands_reader_type: the type of reader to create
         :param settings_files: one settings file, or several applied in order, a later file winning
-        :param reference_zoning_reader: the zoning reader related to these discrete demands, None to read the zoning the
-        files name
+        :param reference_zoning_reader: the zoning reader related to these discrete demands, None for ActivitySim's
+        reader to read the zoning its files name
         :return the created reader
         """
         if discrete_demands_reader_type == DiscreteDemandsReaderType.ACTIVITYSIM:
             return DiscreteDemandsConverter.__create_activitysim_discrete_demands_reader(
+                settings_files, reference_zoning_reader)
+        if discrete_demands_reader_type == DiscreteDemandsReaderType.PLANIT:
+            return DiscreteDemandsConverter.__create_planit_discrete_demands_reader(
                 settings_files, reference_zoning_reader)
         _refuse_unsupported_type(discrete_demands_reader_type)
 
     def create_writer(self, discrete_demands_writer_type: DiscreteDemandsWriterType,
                       settings_files: Union[str, List[str]]) -> DiscreteDemandsWriterWrapper:
         """ factory method to create a discrete demands writer compatible with this converter, made from settings files:
-        the PLANit writer, given the zoning the reader read when converting
+        the PLANit writer, or the MATSim writer writing MATSim plans, given the zoning the reader read, and the network
+        it is on, when converting
 
         :param discrete_demands_writer_type: the type of writer to create
         :param settings_files: one settings file, or several applied in order, a later file winning
@@ -631,6 +660,8 @@ class DiscreteDemandsConverter(_ConverterBase):
         """
         if discrete_demands_writer_type == DiscreteDemandsWriterType.PLANIT:
             return DiscreteDemandsConverter.__create_planit_discrete_demands_writer(settings_files)
+        if discrete_demands_writer_type == DiscreteDemandsWriterType.MATSIM:
+            return DiscreteDemandsConverter.__create_matsim_discrete_demands_writer(settings_files)
         _refuse_unsupported_type(discrete_demands_writer_type)
 
     def write_default_settings_file(self,
@@ -638,7 +669,7 @@ class DiscreteDemandsConverter(_ConverterBase):
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
         create_reader or create_writer: for ActivitySim's reader, the files of its network and
-        zoning reader settings next to it, and the PLANit writer. Keys without a default, such as the input source, are
+        zoning reader settings next to it, the PLANit reader, and the PLANit and MATSim writers. Keys without a default, such as the input source, are
         written commented out, to fill in
 
         :param reader_or_writer_type: the type of reader or writer whose settings to write
@@ -650,10 +681,18 @@ class DiscreteDemandsConverter(_ConverterBase):
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.activitysim.converter.demands.
                 ActivitySimDemandsReaderSettings(), settings_file_path, country)
+        elif reader_or_writer_type == DiscreteDemandsReaderType.PLANIT:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.
+                PlanitDiscreteDemandsReaderSettings(), settings_file_path, country)
         elif reader_or_writer_type == DiscreteDemandsWriterType.PLANIT:
             _write_default_writer_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.io.converter.demands.PlanitDiscreteDemandsWriterSettings(),
                 settings_file_path, country)
+        elif reader_or_writer_type == DiscreteDemandsWriterType.MATSIM:
+            _write_default_writer_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.matsim.converter.demand.
+                MatsimDiscreteDemandsWriterSettings(), settings_file_path, country)
         else:
             _refuse_unsupported_type(reader_or_writer_type)
 

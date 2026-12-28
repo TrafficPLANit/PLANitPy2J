@@ -33,12 +33,15 @@ class DiscreteDemandsReaderType(Enum):
     trips
     """
     ACTIVITYSIM = "ActivitySimDiscreteDemandsReader"
+    PLANIT = "PlanitDiscreteDemandsReader"
 
 
 class DiscreteDemandsWriterType(Enum):
-    """ Enum for the different discrete demands writers that are supported
+    """ Enum for the different discrete demands writers that are supported: PLANit's, and MATSim's writing them as
+    MATSim plans
     """
     PLANIT = "PlanitDiscreteDemandsWriter"
+    MATSIM = "MatsimDiscreteDemandsWriter"
 
 
 class GapFunction(Enum):

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A network of one layer and the modes the discrete demands next to it use, for the test writing them as MATSim
+     plans: the plans place each activity on the centroid of its zone, so the layer holds a single link only -->
+<macroscopicnetwork xmlns="http://goplanit.org/v2" xmlns:gml="http://www.opengis.net/gml">
+  <id>0</id>
+  <configuration>
+    <modes>
+      <mode id="car" predefined="true"><name>car</name></mode>
+      <mode id="bus" predefined="true"><name>bus</name></mode>
+      <mode id="train" predefined="true"><name>train</name></mode>
+      <mode id="pedestrian" predefined="true"><name>pedestrian</name></mode>
+    </modes>
+  </configuration>
+  <infrastructurelayers srsname="EPSG:3112">
+    <layer id="0" modes="car,bus,train,pedestrian">
+      <nodes>
+        <node id="0"><gml:Point><gml:pos>0 0</gml:pos></gml:Point></node>
+        <node id="1"><gml:Point><gml:pos>4000 0</gml:pos></gml:Point></node>
+      </nodes>
+      <links>
+        <link id="0" nodearef="0" nodebref="1">
+          <linksegment id="0" dir="a_b"/>
+          <linksegment id="1" dir="b_a"/>
+          <length unit="km">4</length>
+        </link>
+      </links>
+    </layer>
+  </infrastructurelayers>
+</macroscopicnetwork>

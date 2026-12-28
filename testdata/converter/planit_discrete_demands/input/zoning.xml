@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The five zones the discrete demands next to it use, each with a centroid the MATSim plans place activities on -->
+<macroscopiczoning xmlns="http://goplanit.org/v2" xmlns:gml="http://www.opengis.net/gml" srsname="EPSG:3112">
+  <id>0</id>
+  <zones>
+    <zone id="0"><centroid><gml:Point><gml:pos>0 0</gml:pos></gml:Point></centroid></zone>
+    <zone id="1"><centroid><gml:Point><gml:pos>1000 0</gml:pos></gml:Point></centroid></zone>
+    <zone id="2"><centroid><gml:Point><gml:pos>2000 0</gml:pos></gml:Point></centroid></zone>
+    <zone id="3"><centroid><gml:Point><gml:pos>3000 0</gml:pos></gml:Point></centroid></zone>
+    <zone id="4"><centroid><gml:Point><gml:pos>4000 0</gml:pos></gml:Point></centroid></zone>
+  </zones>
+</macroscopiczoning>

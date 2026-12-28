@@ -175,6 +175,15 @@ class ActivitySimDiscreteDemandsReaderWrapper(DiscreteDemandsReaderWrapper):
         super().__init__(java_counterpart)
 
 
+class MatsimDiscreteDemandsWriterWrapper(DiscreteDemandsWriterWrapper):
+    """ Wrapper around the Java MatsimDiscreteDemandsWriter class, writing PLANit discrete demands as MATSim plans, its
+    settings made from settings files only
+    """
+
+    def __init__(self, java_counterpart) -> None:
+        super().__init__(java_counterpart)
+
+
 class MatsimIntermodalWriterWrapper(IntermodalWriterWrapper):
     """ Wrapper around the Java PlanitMatsimNetworkWriter class
     """
@@ -313,6 +322,15 @@ class PlanitDemandsWriterWrapper(DemandsWriterWrapper):
     """
 
     def __init__(self, java_counterpart):
+        super().__init__(java_counterpart)
+
+
+class PlanitDiscreteDemandsReaderWrapper(DiscreteDemandsReaderWrapper):
+    """ Wrapper around the Java native format based PlanitDiscreteDemandsReader class, its settings made from settings
+    files only
+    """
+
+    def __init__(self, java_counterpart) -> None:
         super().__init__(java_counterpart)
 
 
