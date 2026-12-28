@@ -1,8 +1,10 @@
 import os
 import subprocess
+import time
 import traceback
 
 from py4j.java_gateway import JavaGateway
+from py4j.protocol import Py4JNetworkError
 
 from planit import ConverterFactory, GatewayUtils
 from planit import GatewayConfig
@@ -58,8 +60,8 @@ class Planit:
                 os.path.join(GatewayConfig.VENV_RELEASE_SHARE_PATH,GatewayConfig.PLANIT_SHARE),                
                 os.path.join(GatewayConfig.RELEASE_SHARE_PATH,GatewayConfig.PY4J_SHARE),
                 os.path.join(GatewayConfig.VENV_RELEASE_SHARE_PATH, GatewayConfig.PY4J_SHARE)]
-            dependencySeparator = ';'
-            fullString = dependencySeparator.join(dependencies)
+            # the classpath separator of the operating system: ';' on Windows, ':' elsewhere
+            fullString = os.pathsep.join(dependencies)
             
             cmd = ['java', '-classpath', fullString, GatewayConfig.JAVA_GATEWAY_WRAPPER_CLASS]
             if self._debug_info: print('Java classpath: ' + fullString)
@@ -67,15 +69,35 @@ class Planit:
              
             # now we  connect to the gateway, ask Py4J to auto convert containers between Python and Java
             GatewayState.python_2_java_gateway = JavaGateway()
-            GatewayState.gateway_is_running = True            
-            
+            GatewayState.gateway_is_running = True
+            self.__wait_for_java__()
+
             print("PLANit v:" + Version.planit)
-                
-            #TODO: Note we are not waiting for it to setup properly --> possibly considering some mechanism to wait for this to ensure proper connection!
+
             if self._debug_info: print('Java interface running with PID: '+ str(GatewayState.planit_java_process.pid))
         else:
             raise Exception('PLANit java interface already running, only a single instance allowed at this point')
             
+    @staticmethod
+    def __wait_for_java__(timeout_seconds: float = 60.0) -> None:
+        """ Wait until the Java gateway started answers, as Java takes a moment to start and a call made before then
+        fails to connect
+
+        :param timeout_seconds: the longest to wait
+        :raises RuntimeError: when Java stops, or does not answer in time
+        """
+        start = time.time()
+        while True:
+            try:
+                GatewayState.python_2_java_gateway.jvm.java.lang.System.getProperty("java.version")
+                return
+            except Py4JNetworkError:
+                if GatewayState.planit_java_process.poll() is not None:
+                    raise RuntimeError('PLANit java interface stopped while starting, see its output above')
+                if time.time() - start > timeout_seconds:
+                    raise RuntimeError(f'PLANit java interface did not start within {timeout_seconds} seconds')
+                time.sleep(0.1)
+
     def __del__(self):
         """Destructor of PLANit object which shuts down the connection to Java
         """

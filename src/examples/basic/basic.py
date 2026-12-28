@@ -23,7 +23,7 @@ __status__ = "Prototype"
 
 import os, sys
 this_path = os.path.dirname(os.path.realpath(__file__))
-sys.path.append(this_path + "\\..\\..")
+sys.path.append(os.path.join(this_path, "..", ".."))
 
 from planit import PLANit
 from planit import TrafficAssignment
@@ -34,7 +34,7 @@ from planit import OutputType
 from planit import OutputFormatter
 
 # start the planit journey
-plan_it = PLANit(this_path + ".\\input")
+plan_it = PLANit(os.path.join(this_path, "input"))
 # choose the assignment
 plan_it.set(TrafficAssignment.TRADITIONAL_STATIC)
 # ----- BELOW THE DEFAULTS ARE EXPLICITLY SET BUT ARE IN FACT OPTIONAL-------    <---- NOT YET IMPLEMENTED AS DEFAULTS SO CURRENTLY NOT OPTIONAL

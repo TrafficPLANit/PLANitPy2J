@@ -198,15 +198,7 @@ class PlanItHelper:
         else:
             type_name = "Path"
 
-        full_file_name = project_path
-        full_file_name += "\\"
-        full_file_name += type_name
-        full_file_name += "_"
-        full_file_name += "RunId_0_"
-        full_file_name += description
-        full_file_name += "_"
-        full_file_name += file_name
-        return full_file_name
+        return os.path.join(project_path, type_name + "_RunId_0_" + description + "_" + file_name)
 
     @staticmethod
     def create_short_file_name(output_type: OutputType, project_path, file_name):
@@ -223,12 +215,7 @@ class PlanItHelper:
         else:
             type_name = "Path"
 
-        short_file_name = project_path
-        short_file_name += "\\"
-        short_file_name += type_name
-        short_file_name += "_"
-        short_file_name += file_name
-        return short_file_name
+        return os.path.join(project_path, type_name + "_" + file_name)
 
     @staticmethod
     def compare_csv_files(csv_file_location1, csv_file_location2):
