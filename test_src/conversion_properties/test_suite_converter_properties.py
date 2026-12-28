@@ -254,7 +254,8 @@ class TestSuiteConverterProperties(PlanitTestCase):
     def test_defaults_file_makes_a_reader_or_writer(self) -> None:
         # the defaults file a converter writes for a reader or writer, to edit offline and give back as a settings file,
         # makes one: a writer's, OSM's and GTFS's written for the country given, holding it; a reader without a country
-        # refuses one. The zoning, demands, ActivitySim and GTFS readers are made on their reference readers
+        # refuses one. The zoning, demands, discrete demands and GTFS readers are made on their reference readers, but
+        # for the GeoIO zoning reader, which reads its zones on an empty network without one
         references = self.create_reference_readers()
         travel_zones_zoning_reader = create_travel_zones_zoning_reader(self.planit)
         country = ("country: Australia",)
@@ -280,6 +281,12 @@ class TestSuiteConverterProperties(PlanitTestCase):
             DefaultsCase("GeoIO zoning writer", ConverterType.ZONING, ZoningWriterType.GEOIO, AUSTRALIA,
                          self.writer_maker(ConverterType.ZONING, ZoningWriterType.GEOIO),
                          country + ("format: GEOPACKAGE",)),
+            DefaultsCase("MATSim discrete demands writer", ConverterType.DISCRETE_DEMANDS,
+                         DiscreteDemandsWriterType.MATSIM, AUSTRALIA,
+                         self.writer_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsWriterType.MATSIM), country),
+            DefaultsCase("GeoIO zoning reader", ConverterType.ZONING, ZoningReaderType.GEOIO, None,
+                         self.reader_maker(ConverterType.ZONING, ZoningReaderType.GEOIO),
+                         ("idMapperType: EXTERNAL_ID",)),
             DefaultsCase("GeoIO intermodal writer", ConverterType.INTERMODAL, IntermodalWriterType.GEOIO, AUSTRALIA,
                          self.writer_maker(ConverterType.INTERMODAL, IntermodalWriterType.GEOIO),
                          country + ("format: GEOPACKAGE",)),
@@ -306,6 +313,10 @@ class TestSuiteConverterProperties(PlanitTestCase):
                          None, self.reader_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsReaderType.ACTIVITYSIM,
                                                  travel_zones_zoning_reader),
                          file_names=("defaults_zoning.yaml",)),
+            DefaultsCase("PLANit discrete demands reader", ConverterType.DISCRETE_DEMANDS,
+                         DiscreteDemandsReaderType.PLANIT, None,
+                         self.reader_maker(ConverterType.DISCRETE_DEMANDS, DiscreteDemandsReaderType.PLANIT,
+                                           travel_zones_zoning_reader)),
             DefaultsCase("GTFS reader", ConverterType.INTERMODAL, IntermodalReaderType.GTFS, AUSTRALIA,
                          self.reader_maker(
                              ConverterType.INTERMODAL, IntermodalReaderType.GTFS, references.osm_intermodal),

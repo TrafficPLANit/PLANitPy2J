@@ -9,7 +9,7 @@ from planit import ConverterType, TntpNetworkReaderWrapper, GatewayUtils, Zoning
     PlanitZoningReaderWrapper, TntpZoningReaderWrapper, ZoningWriterType, ZoningWriterWrapper, \
     PlanitZoningWriterWrapper, DemandsReaderType, DemandsWriterType, PlanitDemandsReaderWrapper, \
     TntpDemandsReaderWrapper, PlanitDemandsWriterWrapper, DemandsReaderWrapper, DemandsWriterWrapper, \
-    NetworkReaderWrapper, GeometryZoningWriterWrapper, GeometryNetworkWriterWrapper
+    NetworkReaderWrapper, GeometryZoningReaderWrapper, GeometryZoningWriterWrapper, GeometryNetworkWriterWrapper
 from planit import GatewayState
 from planit import IntermodalConverterWrapper
 from planit import IntermodalReaderType
@@ -340,6 +340,17 @@ class ZoningConverter(_ConverterBase):
             GatewayUtils.get_package_jvm().org.goplanit.ot.converter.zoning.OtZoningReaderFactory.create(
                 java_settings, reference_reader.java))
 
+    @staticmethod
+    def __create_geoio_zoning_reader(settings_files: Union[str, List[str]],
+                                     reference_reader: Optional[NetworkReaderWrapper]) -> GeometryZoningReaderWrapper:
+        java_settings = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning. \
+            GeometryZoningReaderSettings.createFromYaml(_to_java_settings_sources(settings_files))
+        java_factory = GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning.GeometryZoningReaderFactory
+        # without a network reader, the zones are read on an empty network, as for zones that demands only refer to
+        java_reader = java_factory.create(java_settings) if reference_reader is None \
+            else java_factory.create(java_settings, reference_reader.java)
+        return GeometryZoningReaderWrapper(java_reader)
+
     #####################################
     #     ZONING WRITER FACTORY METHODS
     #####################################
@@ -363,11 +374,12 @@ class ZoningConverter(_ConverterBase):
     def create_reader(self, zoning_reader_type: ZoningReaderType, settings_files: Union[str, List[str]],
                       reference_reader: NetworkReaderWrapper = None) -> ZoningReaderWrapper:
         """ factory method to create a zoning reader compatible with this converter, made from settings files: the
-        PLANit, TNTP and OmniTRANS readers
+        PLANit, TNTP, OmniTRANS and GeoIO (GIS) readers. The GeoIO reader reads OD zones from a GeoPackage or shape file
 
         :param zoning_reader_type: the type of reader to create
         :param settings_files: one settings file, or several applied in order, a later file winning
-        :param reference_reader: the network reader whose network the zoning is read on
+        :param reference_reader: the network reader whose network the zoning is read on; optional for the GeoIO reader
+        only, which reads the zones on an empty network without one
         :return the created reader
         """
         if zoning_reader_type == ZoningReaderType.PLANIT:
@@ -376,6 +388,8 @@ class ZoningConverter(_ConverterBase):
             return ZoningConverter.__create_tntp_zoning_reader(settings_files, reference_reader)
         if zoning_reader_type == ZoningReaderType.OMNITRANS:
             return ZoningConverter.__create_omnitrans_zoning_reader(settings_files, reference_reader)
+        if zoning_reader_type == ZoningReaderType.GEOIO:
+            return ZoningConverter.__create_geoio_zoning_reader(settings_files, reference_reader)
         _refuse_unsupported_type(zoning_reader_type)
 
     def create_writer(self, zoning_writer_type: ZoningWriterType,
@@ -396,7 +410,7 @@ class ZoningConverter(_ConverterBase):
     def write_default_settings_file(self, reader_or_writer_type: Union[ZoningReaderType, ZoningWriterType],
                                     settings_file_path: str, country: Optional[str] = None) -> None:
         """ write a settings file with every key at its default, with descriptions, to edit and give to
-        create_reader or create_writer: for the PLANit, TNTP and OmniTRANS readers and the PLANit
+        create_reader or create_writer: for the PLANit, TNTP, OmniTRANS and GeoIO readers and the PLANit
         and GeoIO writers. Keys without a default, such as the input source, are written commented out, to fill in
 
         :param reader_or_writer_type: the type of reader or writer whose settings to write
@@ -415,6 +429,10 @@ class ZoningConverter(_ConverterBase):
         elif reader_or_writer_type == ZoningReaderType.OMNITRANS:
             _write_default_reader_settings_file(
                 GatewayUtils.get_package_jvm().org.goplanit.ot.converter.zoning.OtZoningReaderSettings(),
+                settings_file_path, country)
+        elif reader_or_writer_type == ZoningReaderType.GEOIO:
+            _write_default_reader_settings_file(
+                GatewayUtils.get_package_jvm().org.goplanit.geoio.converter.zoning.GeometryZoningReaderSettings(),
                 settings_file_path, country)
         elif reader_or_writer_type == ZoningWriterType.PLANIT:
             _write_default_writer_settings_file(

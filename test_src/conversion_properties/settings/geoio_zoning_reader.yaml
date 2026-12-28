@@ -1,0 +1,6 @@
+planitGeoIoReaderSettings: 1
+inputSource: ../../../testdata/converter/geoio/input/planit_zones_od_polygon.gpkg
+zoning:
+  zoneLayerName: planit_zones_od_polygon
+  zoneIdField: ext_id
+  sourceCrs: EPSG:3112

@@ -1,0 +1,6 @@
+planitIoWriterSettings: 1
+outputDirectory: ../../../testdata/converter/geoio/output/planit
+country: Australia
+zoning:
+  # zones read from GIS have no connectoids, keep them all the same
+  removeDanglingZones: false

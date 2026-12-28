@@ -8,6 +8,7 @@ PLANitPy2J releases.  The Python interface for PLANit.
 * [GENERAL] Updated required Python version to 3.11 or newer
 * #39 Support writing discrete demands as MATSim plans (DiscreteDemandsWriterType.MATSIM)
 * [GENERAL] Add the PLANit discrete demands reader (DiscreteDemandsReaderType.PLANIT), next to ActivitySim's
+* #40 Support reading zones from GIS, a GeoPackage or shape file (ZoningReaderType.GEOIO)
 
 ## 0.4.0
 

@@ -22,6 +22,8 @@ MATSIM_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsi
 GEOIO_INTERMODAL_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "geoio_intermodal_writer.yaml")
 PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_reader_discrete_demands.yaml")
 MATSIM_DISCRETE_DEMANDS_WRITER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "matsim_discrete_demands_writer.yaml")
+GEOIO_ZONING_READER_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "geoio_zoning_reader.yaml")
+PLANIT_WRITER_GEOIO_ZONES_SETTINGS_FILE_PATH = os.path.join(SETTINGS_PATH, "planit_writer_geoio_zones.yaml")
 
 
 def written_since(java_writer_settings: List[JavaObject], start_time: float) -> bool:
@@ -32,6 +34,15 @@ def written_since(java_writer_settings: List[JavaObject], start_time: float) -> 
     """
     return all(os.path.getmtime(os.path.join(settings.getOutputDirectory(), settings.getFileName())) >= start_time
                for settings in java_writer_settings)
+
+
+def written_zone_count(java_writer_settings: JavaObject) -> int:
+    """ the number of zones in the zoning file the PLANit zoning writer's settings name
+    :param java_writer_settings: of the PLANit zoning writer
+    :return the number of zones written
+    """
+    with open(os.path.join(java_writer_settings.getOutputDirectory(), java_writer_settings.getFileName())) as file:
+        return file.read().count("<zone ")
 
 
 class TestSuiteConverterPlanit(PlanitTestCase):
@@ -152,6 +163,35 @@ class TestSuiteConverterPlanit(PlanitTestCase):
         written_file = os.path.join(java_settings.getOutputDirectory(), java_settings.getFileName() + ".xml")
         assert os.path.getmtime(written_file) >= start_time, written_file
         assert matsim_writer.java.getWriterStats().getPersonsWritten() == 4
+
+    def test_zoning_converter_geoio2planit(self) -> None:
+        start_time = time.time()
+        # the GeoIO reader reads the three zones of a small GeoPackage, without a network reader on an empty network
+        converter = self.converter(ConverterType.ZONING)
+        geoio_reader = converter.create_reader(ZoningReaderType.GEOIO, GEOIO_ZONING_READER_SETTINGS_FILE_PATH)
+        planit_writer = converter.create_writer(ZoningWriterType.PLANIT, PLANIT_WRITER_GEOIO_ZONES_SETTINGS_FILE_PATH)
+
+        # perform conversion
+        converter.convert(geoio_reader, planit_writer)
+        assert written_since([planit_writer.java.getSettings()], start_time)
+        assert geoio_reader.java.getReferenceNetwork().isEmpty()
+        assert written_zone_count(planit_writer.java.getSettings()) == 3
+
+    def test_zoning_converter_geoio2planit_on_network(self) -> None:
+        start_time = time.time()
+        # the GeoIO reader reads the zones onto the network the PLANit network reader reads, upon reading the zones
+        planit_net_reader = self.converter(ConverterType.NETWORK).create_reader(
+            NetworkReaderType.PLANIT, PLANIT_DISCRETE_DEMANDS_READER_SETTINGS_FILE_PATH)
+        converter = self.converter(ConverterType.ZONING)
+        geoio_reader = converter.create_reader(
+            ZoningReaderType.GEOIO, GEOIO_ZONING_READER_SETTINGS_FILE_PATH, planit_net_reader)
+        planit_writer = converter.create_writer(ZoningWriterType.PLANIT, PLANIT_WRITER_GEOIO_ZONES_SETTINGS_FILE_PATH)
+
+        # perform conversion
+        converter.convert(geoio_reader, planit_writer)
+        assert written_since([planit_writer.java.getSettings()], start_time)
+        assert geoio_reader.java.getReferenceNetwork().getTransportLayers().size() == 1
+        assert written_zone_count(planit_writer.java.getSettings()) == 3
 
 
 if __name__ == '__main__':

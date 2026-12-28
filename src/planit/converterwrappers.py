@@ -373,6 +373,15 @@ class GeometryNetworkWriterWrapper(NetworkWriterWrapper):
     def __init__(self, java_counterpart) -> None:
         super().__init__(java_counterpart)
 
+class GeometryZoningReaderWrapper(ZoningReaderWrapper):
+    """ Wrapper around the Java GeometryZoningReader class, reading OD zones from a GeoPackage or shape file, its
+    settings made from settings files only
+    """
+
+    def __init__(self, java_counterpart) -> None:
+        super().__init__(java_counterpart)
+
+
 class GeometryZoningWriterWrapper(ZoningWriterWrapper):
     """ Wrapper around the Shape file format based GeometryZoningWriter class.
     """

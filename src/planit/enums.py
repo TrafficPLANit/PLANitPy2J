@@ -304,6 +304,9 @@ class ZoningReaderType(Enum):
     PLANIT = "PlanitZoningReader"
     TNTP = "TntpZoningReader"
     OMNITRANS = "OtZoningReader"
+    GEOIO = "GeometryZoningReader"
+    # an alias of GEOIO: the GeoIO reader reads zones from a GeoPackage or a shape file alike
+    SHAPE = "GeometryZoningReader"
 
 
 class ZoningWriterType(Enum):
