@@ -26,6 +26,26 @@ class TestSuiteAssignment(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(ABSOLUTE_PATH)
 
+    def test_assignment_component_enums_name_java_classes(self):
+        """ every assignment component enum that Python passes to Java names its class, so a typo in one fails here
+        rather than when a user chooses it
+        """
+        plan_it = Planit()
+        jvm = GatewayState.python_2_java_gateway.jvm
+        for enum_type in [TrafficAssignment, PhysicalCost, VirtualCost, Smoothing, GapFunction, OutputFormatter]:
+            for member in enum_type:
+                try:
+                    jvm.java.lang.Class.forName(member.value)
+                except Exception:
+                    self.fail("%s.%s names no Java class: %s" % (enum_type.__name__, member.name, member.value))
+
+        # and the components whose class name was wrong can be chosen on an assignment, and configured
+        assignment_project = plan_it.project()
+        assignment_project.set(TrafficAssignment.TRADITIONAL_STATIC)
+        assignment_project.assignment.set(VirtualCost.SPEED)
+        assignment_project.assignment.virtual_cost.set_connectoid_speed(50.0)
+        assignment_project.assignment.set(GapFunction.LINK_BASED_RELATIVE)
+
     def test_explanatory_report_zero_outputs(self):
         self.run_in_this_folder()
 
@@ -328,7 +348,7 @@ class TestSuiteAssignment(unittest.TestCase):
 
         # setup
         assignment_project.set(TrafficAssignment.TRADITIONAL_STATIC)
-        assignment_project.set(GapFunction.LINK_BASED_RELATIVE)
+        assignment_project.assignment.set(GapFunction.LINK_BASED_RELATIVE)
         assignment_project.assignment.output_configuration.set_persist_only_final_Iteration(True)
         assignment_project.assignment.activate_output(OutputType.LINK)
         assignment_project.assignment.link_configuration.remove(OutputProperty.TIME_PERIOD_XML_ID)

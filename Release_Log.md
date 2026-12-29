@@ -9,6 +9,7 @@ PLANitPy2J releases.  The Python interface for PLANit.
 * #39 Support writing discrete demands as MATSim plans (DiscreteDemandsWriterType.MATSIM)
 * [GENERAL] Add the PLANit discrete demands reader (DiscreteDemandsReaderType.PLANIT), next to ActivitySim's
 * #40 Support reading zones from GIS, a GeoPackage or shape file (ZoningReaderType.GEOIO)
+* [GENERAL] Fix choosing the speed virtual cost (VirtualCost.SPEED) or the link based relative gap function (GapFunction.LINK_BASED_RELATIVE) on an assignment: they named Java classes that do not exist, and the gap function was not imported where it is set
 
 ## 0.4.0
 

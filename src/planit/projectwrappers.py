@@ -11,6 +11,7 @@ from planit import OutputProperty
 from planit import PhysicalCost
 from planit import VirtualCost
 from planit import Smoothing
+from planit import GapFunction
 from _decimal import Decimal
 
 class AssignmentWrapper(BaseWrapper):

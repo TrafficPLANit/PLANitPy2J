@@ -47,7 +47,7 @@ class DiscreteDemandsWriterType(Enum):
 class GapFunction(Enum):
     """ Enum for the different gap functions that exist on supporting traffic assignments
     """
-    LINK_BASED_RELATIVE = "org.goplanit.gap.LinkBasedRelativeGapFunction"
+    LINK_BASED_RELATIVE = "org.goplanit.gap.LinkBasedRelativeDualityGapFunction"
     NORM_BASED = "org.goplanit.gap.NormBasedGapFunction"
 
 
@@ -295,7 +295,7 @@ class VirtualCost(Enum):
     mapping
     """
     FIXED = "org.goplanit.cost.virtual.FixedConnectoidTravelTimeCost"
-    SPEED = "org.goplanit.cost.virtual.SpeedConnectiodTravelTimeCost"
+    SPEED = "org.goplanit.cost.virtual.SpeedConnectoidTravelTimeCost"
 
 
 class ZoningReaderType(Enum):
